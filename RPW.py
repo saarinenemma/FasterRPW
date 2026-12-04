@@ -3,7 +3,7 @@ import jpype
 import jpype.imports
 from jpype.types import *
 print(jpype.getDefaultJVMPath())
-jpype.startJVM("-Xmx128g", classpath=['./optimaltransport.jar'])
+jpype.startJVM("-Xmx4g", classpath=['./optimaltransport.jar'])
 from optimaltransport import Mapping
 import torch
 import math
