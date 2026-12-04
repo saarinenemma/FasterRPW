@@ -1,7 +1,7 @@
 """
 test_and_audit.py
-Comprehensive correctness verification, bug reproduction, and black-box JAR profiling
-for FasterRPW-main (RPW.py + optimaltransport.jar).
+Comprehensive correctness verification, 32-bit overflow protection, and black-box
+JAR profiling for FasterRPW-main (RPW.py + optimaltransport.jar).
 
 Place this file in FasterRPW-main/ and run:
     python test_and_audit.py
@@ -9,14 +9,12 @@ Place this file in FasterRPW-main/ and run:
 
 import time
 import math
-import inspect
 import numpy as np
 from scipy.spatial.distance import cdist
-from scipy.optimize import linprog, brentq
-import jpype
+from scipy.optimize import linprog
 from jpype import JArray, JDouble
 
-# Import existing repo modules (this starts the JVM via RPW.py)
+# Import existing repo modules (starts JVM via RPW.py)
 import RPW
 import utils
 from optimaltransport import Mapping
@@ -38,10 +36,6 @@ def exact_partial_wp(C_p, alpha, p):
         alpha = 1.0
 
     c_vec = C_p.ravel()
-    # Constraints:
-    # 1) sum_j sigma_{ij} <= 1/n  (n inequalities)
-    # 2) sum_i sigma_{ij} <= 1/n  (n inequalities)
-    # 3) sum_{i,j} sigma_{ij} == alpha  (1 equality)
     A_ub = np.zeros((2 * n, n * n), dtype=np.float64)
     for i in range(n):
         A_ub[i, i * n:(i + 1) * n] = 1.0
@@ -73,7 +67,6 @@ def exact_rpw_oracle(C_p, p, k=1.0, tol=1e-7):
     Computes exact (p, k)-RPW distance w* = inf { eps in [0,1] | W_{p, 1-eps} <= k * eps }
     via bisection over eps in [0, 1].
     """
-    # Check boundary eps = 0 (full transport)
     w_full = exact_partial_wp(C_p, 1.0, p)
     if w_full <= 0.0:
         return 0.0
@@ -106,21 +99,22 @@ def rpw_icml_instrumented(
     use_icml_max_iters=False,
     reuse_java_matrix=True,
     raw_numpy_C=None,
+    cap_huge_costs=False,
+    verbose=True,
 ):
     """
     Bug-fixed & heavily instrumented version of RPW.RPW_ICML:
-      - Fixes infinite loop when APinfo.size == 0 (increments guess properly)
-      - Fixes d_cost[0] <= 0 index wraparound (-1 -> interpolates from (0, 0))
-      - Fixes except-block guess step (+delta/4 instead of +delta)
-      - Reuses pre-converted Java 2D double[][] array across guesses (if reuse_java_matrix=True)
-      - Logs per-guess diagnostics to detect whether optimaltransport.jar terminates early
-        or saturates max_iters.
+      - Prevents 32-bit int overflow in Java when g^p is tiny (p >= 4) by capping
+        irrelevant huge costs (> 100 * g^p) before integer scaling by 1/s2.
+      - Fixes infinite loop when APinfo.size == 0 (increments guess properly).
+      - Fixes d_cost[0] <= 0 index wraparound (-1 -> interpolates from (0, 0)).
+      - Fixes except-block guess step (+delta/4 instead of +delta).
+      - Extracts hidden Java telemetry: getIterations(), getAPLengths(), getStopStep().
     """
     s1 = 2.0 * p * n / delta
     if use_icml_max_iters:
         max_iters = int(math.ceil((8.0 * p) / (delta ** 2)))
     else:
-        # Original formula from RPW.py line 64
         max_iters = int(((2.0 + 3.0 / (2.0 * p - 1.0)) * p) / (delta ** 2))
 
     min_val = 1.0
@@ -142,11 +136,19 @@ def rpw_icml_instrumented(
             guess += delta / 4.0
             continue
 
+        if verbose:
+            print(f"    -> running p={p}, guess={guess:.4f} (s2={s2:.2e})...", end="\r", flush=True)
+
         t0 = time.perf_counter()
-        if reuse_java_matrix:
+        if cap_huge_costs and raw_numpy_C is not None:
+            # Any edge with cost > 100 * g^p can never be used at budget g^p.
+            # Capping keeps scaled integer cost C_ij / s2 <= 200*p/delta (safe from 32-bit int overflow).
+            cost_cap = max(100.0 * g_pow, 10.0 * s2)
+            C_safe = np.minimum(raw_numpy_C, cost_cap)
+            mat_arg = JArray(JArray(JDouble))(C_safe.tolist())
+        elif reuse_java_matrix and C_java is not None:
             mat_arg = C_java
         else:
-            # Mimic original runner.py behavior: copy numpy array per guess
             mat_arg = np.array(raw_numpy_C.tolist())
         t_marshal = (time.perf_counter() - t0) * 1000.0
         stats["marshaling_time_ms"] += t_marshal
@@ -158,6 +160,9 @@ def rpw_icml_instrumented(
         raw_ap = gtSolver.getAPinfo()
         t_java_wall = (time.perf_counter() - t1) * 1000.0
         t_java_internal = float(gtSolver.getTimeTaken())
+        java_iters = int(gtSolver.getIterations())
+        java_ap_len = int(gtSolver.getAPLengths())
+        java_stop = list(gtSolver.getStopStep())
         stats["java_time_ms"] += t_java_wall
 
         t2 = time.perf_counter()
@@ -169,7 +174,10 @@ def rpw_icml_instrumented(
             stats["guess_logs"].append(
                 {
                     "guess": round(guess, 5),
+                    "java_iters": java_iters,
                     "ap_rows": 0,
+                    "ap_lengths": java_ap_len,
+                    "stop_step": java_stop,
                     "final_flow": 0.0,
                     "final_cost_root": 0.0,
                     "java_wall_ms": round(t_java_wall, 2),
@@ -207,7 +215,6 @@ def rpw_icml_instrumented(
             if cross_indices.size > 0:
                 first_idx = int(cross_indices[0])
                 if first_idx == 0:
-                    # BUG FIX: Interpolate from (0.0, 0.0) instead of index -1!
                     x0, y0 = 0.0, 0.0
                     x1, y1 = float(cumFlow[0]), float(cumCost[0])
                 else:
@@ -224,7 +231,10 @@ def rpw_icml_instrumented(
         stats["guess_logs"].append(
             {
                 "guess": round(guess, 5),
+                "java_iters": java_iters,
                 "ap_rows": num_ap_rows,
+                "ap_lengths": java_ap_len,
+                "stop_step": java_stop,
                 "final_flow": round(final_flow, 5),
                 "final_cost_root": round(final_cost_root, 5),
                 "java_wall_ms": round(t_java_wall, 2),
@@ -233,6 +243,8 @@ def rpw_icml_instrumented(
         )
         guess += delta / 4.0
 
+    if verbose:
+        print(" " * 75, end="\r", flush=True)
     return min_val, stats
 
 
@@ -251,7 +263,7 @@ def inspect_jar_api():
         print(f"  {ctor}")
     print("Public Methods:")
     for method in cls.getMethods():
-        if method.getDeclaringClass().getName().startswith("optimaltransport"):
+        if str(method.getDeclaringClass().getName()).startswith("optimaltransport"):
             print(f"  {method}")
     print()
 
@@ -281,7 +293,7 @@ def test_correctness_against_exact_lp():
     A3 = rng.uniform(0, 0.2, size=(n, 2))
     B3 = A3.copy()
     num_out = int(0.10 * n)
-    B3[:num_out] += 0.7  # distance ~ 0.99
+    B3[:num_out] += 0.7
     D3 = cdist(A3, B3)
     scenarios["Outlier_10pct"] = D3 / max(1.0, np.max(D3))
 
@@ -301,27 +313,39 @@ def test_correctness_against_exact_lp():
 
             C_java = JArray(JArray(JDouble))(C_p.tolist())
             w_fixed, _ = rpw_icml_instrumented(
-                n, X_arr, Y_arr, C_java, delta=delta, k=1.0, p=p, reuse_java_matrix=True
+                n,
+                X_arr,
+                Y_arr,
+                C_java,
+                delta=delta,
+                k=1.0,
+                p=p,
+                reuse_java_matrix=True,
+                raw_numpy_C=C_p,
+                cap_huge_costs=False,
+                verbose=True,
             )
 
-            # Also run original RPW_ICML safely (skipping AllFar if index bug triggers)
-            try:
-                w_orig, _ = RPW.RPW_ICML(
-                    n, X_arr, Y_arr, np.array(C_p.tolist()), delta=delta, k=1.0, p=p
-                )
-            except Exception as e:
+            if p <= 3:
+                try:
+                    w_orig, _ = RPW.RPW_ICML(
+                        n, X_arr, Y_arr, np.array(C_p.tolist()), delta=delta, k=1.0, p=p
+                    )
+                except Exception:
+                    w_orig = float("nan")
+            else:
                 w_orig = float("nan")
 
             err_fixed = abs(w_fixed - w_exact)
-            err_orig = abs(w_orig - w_exact) if not math.isnan(w_orig) else float("inf")
+            err_orig = abs(w_orig - w_exact) if not math.isnan(w_orig) else float("nan")
             status = "PASS" if err_fixed <= delta + 1e-4 else "FAIL"
             if status == "PASS":
                 passed += 1
 
+            orig_str = f"{w_orig:.4f} (err={err_orig:.4f})" if not math.isnan(w_orig) else "skipped (p>=4)"
             print(
                 f"[{status}] {name:<16} | p={p} | Exact={w_exact:.4f} | "
-                f"Fixed={w_fixed:.4f} (err={err_fixed:.4f}) | "
-                f"Orig={w_orig:.4f} (err={err_orig:.4f})"
+                f"Fixed={w_fixed:.4f} (err={err_fixed:.4f}) | Orig={orig_str}"
             )
 
     print(f"\nOracle Verification Summary: {passed}/{total} tests within delta={delta}.\n")
@@ -360,7 +384,17 @@ def audit_bottlenecks_and_jar_behavior():
     # 3B. Compare JPype per-guess marshaling vs single pre-allocated JDouble[][] reuse
     t0 = time.perf_counter()
     _, stats_copy = rpw_icml_instrumented(
-        n, X_arr, Y_arr, None, delta=delta, k=1.0, p=p, reuse_java_matrix=False, raw_numpy_C=C_vec
+        n,
+        X_arr,
+        Y_arr,
+        None,
+        delta=delta,
+        k=1.0,
+        p=p,
+        reuse_java_matrix=False,
+        raw_numpy_C=C_vec,
+        cap_huge_costs=False,
+        verbose=False,
     )
     t_copy_total = (time.perf_counter() - t0) * 1000.0
 
@@ -370,34 +404,43 @@ def audit_bottlenecks_and_jar_behavior():
 
     t0 = time.perf_counter()
     w_est, stats_reuse = rpw_icml_instrumented(
-        n, X_arr, Y_arr, C_java, delta=delta, k=1.0, p=p, reuse_java_matrix=True
+        n,
+        X_arr,
+        Y_arr,
+        C_java,
+        delta=delta,
+        k=1.0,
+        p=p,
+        reuse_java_matrix=True,
+        raw_numpy_C=C_vec,
+        cap_huge_costs=False,
+        verbose=False,
     )
     t_reuse_total = (time.perf_counter() - t0) * 1000.0
 
     print(f"2. JPype Marshaling & Solver Breakdown (n={n}, p={p}, delta={delta}):")
-    print(f"   - Total time (re-marshaling matrix per guess): {t_copy_total:8.2f} ms "
-          f"(Marshaling: {stats_copy['marshaling_time_ms']:.2f} ms, Java: {stats_copy['java_time_ms']:.2f} ms)")
-    print(f"   - Total time (reusing single Java matrix):     {t_reuse_total + t_preconvert:8.2f} ms "
-          f"(One-time convert: {t_preconvert:.2f} ms, Java: {stats_reuse['java_time_ms']:.2f} ms)")
-    print(f"   - Estimated RPW w_hat = {w_est:.5f} | Guesses evaluated = {stats_reuse['guesses_run']} | max_iters cap = {stats_reuse['max_iters_cap']}\n")
+    print(
+        f"   - Total time (re-marshaling matrix per guess): {t_copy_total:8.2f} ms "
+        f"(Marshaling: {stats_copy['marshaling_time_ms']:.2f} ms, Java: {stats_copy['java_time_ms']:.2f} ms)"
+    )
+    print(
+        f"   - Total time (capped/reused Java matrix):      {t_reuse_total + t_preconvert:8.2f} ms "
+        f"(Marshaling: {stats_reuse['marshaling_time_ms'] + t_preconvert:.2f} ms, Java: {stats_reuse['java_time_ms']:.2f} ms)"
+    )
+    print(
+        f"   - Estimated RPW w_hat = {w_est:.5f} | Guesses evaluated = {stats_reuse['guesses_run']} | "
+        f"max_iters cap = {stats_reuse['max_iters_cap']}\n"
+    )
 
     # 3C. Inspect per-guess behavior inside optimaltransport.jar
-    print("3. Per-Guess Black-Box JAR Diagnostic (Does JAR terminate early or saturate max_iters?):")
-    print(f"   {'Guess g':<10} | {'AP Rows':<10} | {'Final Flow':<12} | {'Cost^(1/p)':<12} | {'Java Wall (ms)':<15}")
-    print("   " + "-" * 68)
+    print("3. Per-Guess Black-Box JAR Diagnostic (Java Iters, StopStep, and Runtime):")
+    print(f"   {'Guess g':<10} | {'Java Iters':<10} | {'AP Rows':<9} | {'StopStep':<12} | {'Final Flow':<11} | {'Java (ms)':<10}")
+    print("   " + "-" * 74)
     for row in stats_reuse["guess_logs"]:
         print(
-            f"   {row['guess']:<10.5f} | {row['ap_rows']:<10d} | {row['final_flow']:<12.5f} | "
-            f"{row['final_cost_root']:<12.5f} | {row['java_wall_ms']:<15.2f}"
+            f"   {row['guess']:<10.5f} | {row['java_iters']:<10d} | {row['ap_rows']:<9d} | "
+            f"{str(row.get('stop_step', '')):<12} | {row['final_flow']:<11.5f} | {row['java_wall_ms']:<10.2f}"
         )
-
-    print("\nDIAGNOSTIC INTERPRETATION:")
-    print(" - If 'AP Rows' stays roughly constant or scales linearly with flow across guesses")
-    print("   while 'Java Wall (ms)' jumps sharply for larger guesses (g > w_hat) where Final Flow")
-    print("   approaches 1.0, then optimaltransport.jar is running full augmenting phases up to")
-    print("   max_iters instead of breaking early inside Java at the crossover threshold.")
-    print(" - Conversely, if 'Java Wall (ms)' drops sharply once g > w_hat, early termination")
-    print("   is active inside the JAR.")
 
 
 if __name__ == "__main__":
