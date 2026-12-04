@@ -30,12 +30,10 @@ public class Mapping {
 		//Convert the inputs into an instance of the transportation problem with integer supplies, demands, and costs.
 		int[] scaledDemands = new int[n];
 		int[] scaledSupplies = new int[n];
-		int[][] scaledC = new int[n][n];
-		int maxSafeCost = Integer.MAX_VALUE / 4; // 536,870,911 — prevents overflow in GT slack/dual sums
+		long[][] scaledC = new long[n][n];
 		for (int i = 0; i < n; i++) {
 		    for (int j = 0; j < n; j++) {
-		        double rawScaled = Math.ceil(C[i][j] / s2);
-		        scaledC[i][j] = (rawScaled >= maxSafeCost) ? maxSafeCost : (int) rawScaled;
+		        scaledC[i][j] = (long) Math.ceil(C[i][j] / s2);
 		    }
 			scaledDemands[i] = (int)(Math.ceil(demands[i] * s1));
 			scaledSupplies[i] = (int)(supplies[i] * s1);
@@ -53,42 +51,9 @@ public class Mapping {
 		this.APinfo = gt.getAPinfo();
 		this.totalScaledCapacity = gt.totalCapacity();
 		this.stopStep = gt.getStopStep();
-		// this.flowLog = new ArrayList<double[][]>();
-		// this.dualLog = new ArrayList<double[]>();
-		// this.massDeficiencyLog = new ArrayList<double[]>();
 		this.oriDual = gt.getY();
 		this.defLog = new ArrayList<double[]>();
 		this.dualInfo = gt.getDualInfo();
-
-		//Convert scaled flow 
-		// ArrayList<int[][]> tempflowLog = gt.getCapacityLog();
-		// for (int[][] tempScaledFlow : tempflowLog) {
-		// 	double[][] tempflow = new double[n][n];
-		// 	for (int i = 0; i < n; i++) {
-		// 		for (int j = 0; j < n; j++) {
-		// 			tempflow[i][j] = tempScaledFlow[i + n][j] / (n * alpha); 
-		// 		}
-		// 	}
-		// 	flowLog.add(tempflow);
-		// }
-		//Convert scaled dual
-		// ArrayList<int[]> tempDualLog = gt.getYLog();
-		// for(int[] tempScaledY: tempDualLog){
-		// 	double[] tempDual = new double[2*n];
-		// 	for(int i = 0; i < tempDual.length; i++){
-		// 		tempDual[i] = tempScaledY[i]/alpha;
-		// 	}
-		// 	dualLog.add(tempDual);
-		// }
-		//Convert scaled mass deficiency
-		// ArrayList<int[]> tempMassDeficiency = gt.getDeficiencyLog();
-		// for(int[] tempScaledDeficiency : tempMassDeficiency){
-		// 	double[] tempDeficiency = new double[2*n];
-		// 	for(int i = 0; i < tempDeficiency.length; i++){
-		// 		tempDeficiency[i] = tempScaledDeficiency[i] / (n * alpha);
-		// 	}
-		// 	massDeficiencyLog.add(tempDeficiency);
-		// }
 
 		//Convert scaled mass deficiency
 		ArrayList<int[]> temAllDef = gt.getDefInfo();
@@ -121,29 +86,6 @@ public class Mapping {
 				residualDemand[i] -= flow[i][j];
 			}
 		}
-		
-//		if (check) {
-//		
-//    		//Push back some flow incoming to demand constraints that are violated.
-//    		for (int j = 0; j < n; j++) {
-//    			for (int i = 0; residualDemand[j] < 0 && i < n; i++) {
-//    				double reduction = Double.min(-residualDemand[j], flow[j][i]);
-//    				flow[j][i] -= reduction;
-//    				residualDemand[j] += reduction;
-//    				residualSupply[i] += reduction;
-//    			}
-//    		}
-//    		
-//    		//Arbitrarily match the remaining supplies
-//    		for (int i = 0; i < n; i++) {
-//    			for (int j = 0; residualSupply[i] > 0 && j < n; j++) {
-//    				double increase = Double.min(residualSupply[i], residualDemand[j]);
-//    				flow[j][i] += increase;
-//    				residualDemand[j] -= increase;
-//    				residualSupply[i] -= increase;
-//    			}
-//    		}
-//		}
 		
 		this.totalCost = 0;
 		this.totalPushedFlow = 0;
@@ -195,12 +137,9 @@ public class Mapping {
 	private long[][] APinfo;
 	private int totalScaledCapacity;
 	private int[] stopStep;
-	private int[] oriDual;
-	// private ArrayList<double[][]> flowLog;
-	// private ArrayList<double[]> dualLog;
-	// private ArrayList<double[]> massDeficiencyLog;
+	private long[] oriDual;
 	private ArrayList<double[]> defLog;
-	private ArrayList<int[]> dualInfo;
+	private ArrayList<long[]> dualInfo;
 	private double alpha;
 	
 
@@ -263,21 +202,9 @@ public class Mapping {
 		return totalScaledCapacity;
 	}
 
-	// public double[][] getFlowLog(int idx){
-	// 	return flowLog.get(idx);
-	// }
-
-	// public double[] getDualLog(int idx){
-	// 	return dualLog.get(idx);
-	// }
-
-	public int[] getDual(int idx){
+	public long[] getDual(int idx){
 		return dualInfo.get(idx);
 	}
-
-	// public double[] getMassDeficiency(int idx){
-	// 	return massDeficiencyLog.get(idx);
-	// }
 
 	public int[] getStopStep(){
 		return stopStep;

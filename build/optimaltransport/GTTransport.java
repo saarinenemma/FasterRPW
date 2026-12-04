@@ -4,11 +4,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 
 public class GTTransport {
-	private int[][] CBA;
-	private int[][] CAB;
+	private long[][] CBA;
+	private long[][] CAB;
 
 	private int totalCapacity;
-	private int[] y;
+	private long[] y;
 	private int[][] capacityAB;
 	private int[][] capacityBA;
 	private boolean[] bFree;
@@ -23,7 +23,7 @@ public class GTTransport {
 	private int APLengths;
 	private ArrayList<ArrayList<Long>> APinfo;
 	private ArrayList<int[]> defInfo = new ArrayList<int[]>();
-	private ArrayList<int[]> dualInfo = new ArrayList<int[]>();
+	private ArrayList<long[]> dualInfo = new ArrayList<long[]>();
 	
 	//Number of calls to findAP
 	private int numAPCalls = 0;
@@ -70,7 +70,7 @@ public class GTTransport {
 		return defInfo;
 	} 
 
-	public ArrayList<int[]> getDualInfo(){
+	public ArrayList<long[]> getDualInfo(){
 		return dualInfo;
 	}
 
@@ -82,7 +82,7 @@ public class GTTransport {
 		return stopStep;
 	}
 
-	public int[] getY(){
+	public long[] getY(){
 		return y;
 	}
 	
@@ -96,7 +96,7 @@ public class GTTransport {
 	//Other relevant values can be recovered using their respective getter methods.
 	//Solving problem in constructor guarantees any input instance is only
 	//solved once.
-	public GTTransport(int[][] C, int[] supplies, int[] demands, int n, int max_iters, double s1, double s2, int p, boolean check) {
+	public GTTransport(long[][] C, int[] supplies, int[] demands, int n, int max_iters, double s1, double s2, int p, boolean check) {
 		long startTime = System.currentTimeMillis();
 		this.n = n;
 		int count = 0;
@@ -130,7 +130,7 @@ public class GTTransport {
 		}
 		
 		//Dual weights for B and A
-		y = new int[2*n];
+		y = new long[2*n];
 		
 		//Remaining "unmatched" supply or demand.
 		int[] deficiencyB = supplies;
@@ -156,19 +156,19 @@ public class GTTransport {
 			//in slack from the nearest free vertex of B.
 			//First n vertices are type B. 
 			//Second set of n vertices are type A.
-			int[] lv = new int[2*n];
+			long[] lv = new long[2*n];
 			
 			//The minimum distance to any free vertex of A.
-			int distAF = Integer.MAX_VALUE;
+			long distAF = Long.MAX_VALUE;
 			
 			//For each vertex, store whether this vertex has been chosen
 			//As minDist before. All such vertices have already been included
 			//in the Dijkstra shortest path tree, and are final.
 			boolean[] finalDist = new boolean[2*n];
-			Arrays.fill(lv, Integer.MAX_VALUE);
+			Arrays.fill(lv, Long.MAX_VALUE);
 			for (int i = 0; i < n; i++) {
 				if (bFree[i]) {
-					lv[i] = 0;
+					lv[i] = 0L;
 				}
 			}
 			
@@ -177,7 +177,7 @@ public class GTTransport {
 			//Will break out early if free vertex of A is reached.
 			for (int i = 0; i < 2*n; i++) {
 				//Find the next vertex to add to the shortest path tree
-				int minDist = Integer.MAX_VALUE;
+				long minDist = Long.MAX_VALUE;
 				int minIndex = -1; //Placeholder
 				for (int v = 0; v < 2*n; v++) { 
 					if (lv[v] < minDist && !finalDist[v]) {
@@ -188,7 +188,7 @@ public class GTTransport {
 				finalDist[minIndex] = true;
 				
 				assert(minIndex != -1);
-				assert(minDist < Integer.MAX_VALUE);
+				assert(minDist < Long.MAX_VALUE);
 				
 				if (minIndex < n) {
 					//Add a vertex of type B to the tree
@@ -196,8 +196,7 @@ public class GTTransport {
 					for (int a = 0; a < n; a++) {
 						if (capacityBA[minIndex][a] > 0) {
 							int aIndex = a + n;
-							long newDistLong = (long) lv[minIndex] + CBA[minIndex][a] + 1L - y[minIndex] - y[aIndex];
-							int newDist = (newDistLong >= Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) newDistLong;
+							long newDist = lv[minIndex] + CBA[minIndex][a] + 1L - y[minIndex] - y[aIndex];
 							if (newDist < lv[aIndex]) {
 								lv[aIndex] = newDist; 
 							}
@@ -214,8 +213,7 @@ public class GTTransport {
 					}
 					for (int b = 0; b < n; b++) {
 						if (capacityAB[a][b] > 0) {
-							long newDistLong = (long) lv[minIndex] + y[a + n] + y[b] - CAB[a][b];
-							int newDist = (newDistLong >= Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) newDistLong;
+							long newDist = lv[minIndex] + y[a + n] + y[b] - CAB[a][b];
 							if (newDist < lv[b]) {
 								lv[b] = newDist;
 							}
@@ -225,21 +223,21 @@ public class GTTransport {
 			}
 		
 			//Since there is a free vertex of B left, there is always some AP left
-			assert(distAF < Integer.MAX_VALUE);
-			assert(distAF > 0);
+			assert(distAF < Long.MAX_VALUE);
+			assert(distAF > 0L);
 			
 			//Now, perform dual adjustments 
 			for (int i = 0; i < lv.length; i++) {
-				int delta = Math.max(distAF - lv[i], 0);
+				long delta = Math.max(distAF - lv[i], 0L);
 				if (i < n) { 
 					//i is a vertex of B; increase dual
 					y[i] += delta;
-					assert(y[i] >= 0);
+					assert(y[i] >= 0L);
 				}
 				else {
 					// i is a vertex of A. Decrease dual.
 					y[i] -= delta;
-					assert(y[i] <= 0);
+					assert(y[i] <= 0L);
 				}
 			}
 
@@ -303,7 +301,7 @@ public class GTTransport {
 								if (capacityAB[u - n][v] > 0) {
 									vertexVisited[u] = v - 1;
 								}
-								APnetcost -= (long) CAB[u - n][v] * beta;
+								APnetcost -= CAB[u - n][v] * (long) beta;
 							}
 							else {
 								//edge is directed from B to A
@@ -312,15 +310,15 @@ public class GTTransport {
 								if (capacityBA[u][v - n] > 0) {
 									vertexVisited[u] = v - 1;
 								}
-								APnetcost += (long) CBA[u][v - n] * beta;
+								APnetcost += CBA[u][v - n] * (long) beta;
 							}
 						}
 
 						// log AP net cost info
 						temp.add(APnetcost);
-						temp.add((long) y[ap.get(0)]);
+						temp.add(y[ap.get(0)]);
 						temp.add((long) ap.get(0));
-						temp.add((long) distAF);
+						temp.add(distAF);
 						APinfo.add(temp);
 
 						// log capacity info
@@ -389,7 +387,7 @@ public class GTTransport {
 				if (end < n) {
 					//current vertex is type B
 					int a = i - n;
-					if ((long) CBA[end][a] + 1L - y[end] - y[a + n] == 0L && capacityBA[end][a] > 0) {
+					if (CBA[end][a] + 1L - y[end] - y[a + n] == 0L && capacityBA[end][a] > 0) {
 						backtrack = false;
 						//Add vertex to path
 						path.add(i);
@@ -399,7 +397,7 @@ public class GTTransport {
 				else {
 					//current vertex is type A
 					int a = end - n;
-					if (capacityAB[a][i] > 0 && (long) y[a + n] + y[i] == (long) CAB[a][i]) {
+					if (capacityAB[a][i] > 0 && y[a + n] + y[i] == CAB[a][i]) {
 						backtrack = false;
 						//Add vertex to path
 						path.add(i);
@@ -427,8 +425,8 @@ public class GTTransport {
 		return false;
 	}
 	
-	public static int[][] transpose(int[][] matrix){
-		int[][] t = new int[matrix.length][matrix[0].length];
+	public static long[][] transpose(long[][] matrix){
+		long[][] t = new long[matrix.length][matrix[0].length];
 		for(int i = 0; i < matrix.length; i++) {
 			for(int j = 0; j < matrix[0].length; j++) {
 				t[j][i] = matrix[i][j];
