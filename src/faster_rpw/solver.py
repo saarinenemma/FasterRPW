@@ -2,13 +2,15 @@ import math
 import numpy as np
 import jpype
 import jpype.imports
-from jpype import JArray, JDouble
-from . import ensure_jvm
-from jpype.types import *
 from jpype import JArray, JDouble, JInt
+from jpype.types import *
 from scipy.optimize import brentq
+from . import ensure_jvm
 
-
+# IEEE-754 float64 preserves exact integers up to 2^53 (~9.007e15),
+# safely below signed 64-bit Long.MAX_VALUE (~9.22e18) in Mapping.java.
+INT64_SAFE_MAX = 9.0e15
+INT32_SAFE_MAX = 2.0e9
 
 
 def _to_java_2d_double(C):
@@ -23,23 +25,34 @@ def _to_java_2d_double(C):
 def RPW_LMR(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2):
     ensure_jvm()
     Mapping = jpype.JClass("optimaltransport.Mapping")
-    new_delta = math.pow(delta / 2, p)
+    new_delta = math.pow(delta / 2.0, p)
 
     nz = batch_size
-    alphaa = 4.0 * np.max(C) / new_delta
+    C_arr = np.asarray(C, dtype=np.float64)
+    max_c = float(np.max(C_arr)) if C_arr.size > 0 else 0.0
+    alphaa = 4.0 * max_c / new_delta if max_c > 0.0 else 4.0 / new_delta
     s1 = alphaa * nz
 
-    C_java = _to_java_2d_double(C)
-    gtSolver = Mapping(nz, X_array, Y_array, C_java, new_delta, float(s1), float(1 / alphaa), nz ** 2, False, p)
+    if s1 > INT32_SAFE_MAX:
+        raise OverflowError(
+            f"RPW_LMR supply scaling s1={s1:.3e} exceeds 32-bit int range in Mapping.java"
+        )
+    if max_c > 0.0 and (max_c * alphaa) > INT64_SAFE_MAX:
+        raise OverflowError(
+            f"RPW_LMR cost scaling max_c*alphaa={max_c * alphaa:.3e} exceeds safe 64-bit integer range"
+        )
+
+    C_java = _to_java_2d_double(C_arr)
+    gtSolver = Mapping(nz, X_array, Y_array, C_java, new_delta, float(s1), float(1.0 / alphaa), nz ** 2, False, p)
     APinfo = np.array(gtSolver.getAPinfo())
 
     if APinfo.size == 0:
-        return 0, gtSolver.getTimeTaken()
+        return 0.0, gtSolver.getTimeTaken()
 
     clean_mask = (APinfo[:, 2] >= 1)
     APinfo_cleaned = APinfo[clean_mask]
     if APinfo_cleaned.shape[0] == 0:
-        return 0, gtSolver.getTimeTaken()
+        return 0.0, gtSolver.getTimeTaken()
 
     betas = APinfo_cleaned[:, 2] / float(s1)
     cost_AP = APinfo_cleaned[:, 3] / float(alphaa) / float(s1)
@@ -49,10 +62,10 @@ def RPW_LMR(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2):
     totalFlow = cumFlow[-1]
     flowProgress = cumFlow / (1.0 * totalFlow)
 
-    d_cost = (k * (1 - flowProgress)) ** p - cumCost
+    d_cost = (k * (1.0 - flowProgress)) ** p - cumCost
     cross_indices = np.nonzero(d_cost <= 0)[0]
     if cross_indices.size == 0:
-        return 0, gtSolver.getTimeTaken()
+        return 0.0, gtSolver.getTimeTaken()
 
     first_idx = int(cross_indices[0])
     if first_idx == 0:
@@ -63,33 +76,70 @@ def RPW_LMR(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2):
         x1, y1 = float(flowProgress[first_idx]), float(cumCost[first_idx])
 
     alpha = find_intersection_point_p(x0, y0, x1, y1, p, k=k)
-    res = 1 - alpha
+    res = 1.0 - alpha
     return res, gtSolver.getTimeTaken()
 
 
 def RPW_ICML(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2):
     """
     Exact implementation of the (p, k)-RPW additive approximation algorithm
-    from Section 4.2 of Lahn, Raghvendra, Saarinen, & Shirzadian (ICML 2025).
+    from Section 4.2 of Lahn, Raghvendra, Saarinen, & Shirzadian (ICML 2025),
+    with Appendix C (p, k) distance normalization and exact budget-clamping
+    to prevent 64-bit integer overflow at arbitrary exponent p.
     """
+    if k <= 0.0:
+        raise ValueError(f"k must be > 0, got {k}")
+    if not (0.0 < delta < 1.0):
+        raise ValueError(f"delta must be in (0, 1), got {delta}")
+
     ensure_jvm()
     Mapping = jpype.JClass("optimaltransport.Mapping")
     nz = batch_size
     s1 = (2.0 * p * nz) / delta
+    if s1 > INT32_SAFE_MAX:
+        raise OverflowError(
+            f"RPW_ICML supply scaling s1={s1:.3e} exceeds 32-bit int range in Mapping.java"
+        )
+
     max_iters = int(math.ceil((8.0 * p) / (delta ** 2)))
 
-    C_java = _to_java_2d_double(C)
+    # Appendix C distance normalization: dividing C by k^p aligns GTTransport.java's
+    # built-in k=1 stopping predicate ((s1 - curTransposed)/s1)^p >= (curCost * s2)/s1
+    # for arbitrary k > 0 without changing discrete integer cost ratios.
+    C_arr = np.asarray(C, dtype=np.float64)
+    k_pow_p = float(k) ** int(p)
+    C_norm = (C_arr / k_pow_p) if k != 1.0 else C_arr
+    max_c_norm = float(np.max(C_norm)) if C_norm.size > 0 else 0.0
+
+    # Pre-marshal unclamped C_java once; only re-marshal a clamped copy when
+    # max_c_norm / s2 exceeds INT64_SAFE_MAX at very large p.
+    C_java_unclamped = _to_java_2d_double(C_norm)
 
     min_val = 1.0
     guess = delta / 4.0
     java_time = 0.0
 
     while guess <= min_val + delta / 4.0:
-        g = math.pow(guess, p)
+        # In k-normalized coordinates, guess_norm = guess / k -> s2 = ((guess/k)^p * delta)/(2p)
+        g = math.pow(guess / float(k), p)
         s2 = (g * delta) / (2.0 * p)
         if s2 <= 0.0:
-            guess += delta / 4.0
-            continue
+            raise OverflowError(
+                f"RPW_ICML underflow at p={p}, k={k}, delta={delta}, guess={guess:.3e}: s2={s2:.3e}"
+            )
+
+        # Any edge with normalized cost > g exceeds the entire candidate matching budget g
+        # and can never be part of a feasible flow; clamping to g + 2*s2 preserves exact
+        # feasibility while keeping discrete integer weights < INT64_SAFE_MAX.
+        if max_c_norm > 0.0 and (max_c_norm / s2) > INT64_SAFE_MAX:
+            cap_val = g + 2.0 * s2
+            if (cap_val / s2) > INT64_SAFE_MAX:
+                raise OverflowError(
+                    f"RPW_ICML budget ceiling (2p/delta)={cap_val / s2:.3e} exceeds {INT64_SAFE_MAX:.1e}"
+                )
+            C_java = _to_java_2d_double(np.minimum(C_norm, cap_val))
+        else:
+            C_java = C_java_unclamped
 
         gtSolver = Mapping(nz, X_array, Y_array, C_java, delta, float(s1), float(s2), max_iters, True, p)
         APinfo = np.array(gtSolver.getAPinfo())
@@ -106,7 +156,8 @@ def RPW_ICML(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2):
             continue
 
         betas = APinfo_cleaned[:, 2] / float(s1)
-        cost_AP = APinfo_cleaned[:, 3] * float(s2) / float(s1)
+        # Rescale normalized cost back to original units (k^p * s2 / s1)
+        cost_AP = APinfo_cleaned[:, 3] * float(s2 * k_pow_p) / float(s1)
         cumCost = np.cumsum(cost_AP)
         cumFlow = np.cumsum(betas)
 

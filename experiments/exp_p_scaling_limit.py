@@ -1,13 +1,28 @@
 """
 exp_p_scaling_limit.py
-Empirically demonstrates the exponential O((2/delta)^p) breakdown of RPW_LMR
-as the Wasserstein exponent p increases (p = 2, 3, ..., 10) across problem sizes
-n in {500, 1000, 2000}, compared against the polynomial scaling of RPW_ICML_Fixed
-and the 32-bit overflow failure of the May 29, 2025 RPW_ICML_PubRepo snapshot.
+Modular p-scaling benchmark suites for (p, k)-RPW solvers:
+
+  1. SuiteP1_HalfSpaceComparison (aliases: comparison, halfspace, p1)
+     3-way comparison (RPW_ICML_Fixed vs RPW_LMR vs RPW_ICML_PubRepo) on
+     half_space across n in {500, 1000, 2000} and p = 2..10.
+
+  2. SuiteP1_UniformComparison (aliases: comparison-uniform, uniform-p1, p1-uniform)
+     Equivalent 3-way comparison (RPW_ICML_Fixed vs RPW_LMR vs RPW_ICML_PubRepo)
+     on uniform [0,1]^2 across n in {500, 1000, 2000} and p = 2..10.
+
+  3. SuiteP2_UniformHighP (aliases: highp, uniform, p2)
+     Stress-tests RPW_ICML_Fixed (with exact budget-clamping) up to p = 32
+     with a 300s (5 min) per-run timeout across n in {500, 1000, 2000} and
+     5 independent uniform [0,1]^2 samplings per n.
+
+  4. SuiteP2_HalfSpaceHighP (aliases: highp-halfspace, halfspace-p2, p2-halfspace)
+     Equivalent RPW_ICML_Fixed high-p stress-test (p = 1..32, 300s timeout)
+     across n in {500, 1000, 2000} and 5 independent half_space samplings per n.
 
 Usage:
-  python -u exp_p_scaling_limit.py
-  python -u exp_p_scaling_limit.py --heap -Xmx12g
+  python -u experiments/exp_p_scaling_limit.py --list-suites
+  python -u experiments/exp_p_scaling_limit.py --suite highp --heap=-Xmx12g
+  python -u experiments/exp_p_scaling_limit.py --suite comparison --heap=-Xmx12g
 """
 
 import os
@@ -19,6 +34,7 @@ import time
 import ctypes
 import argparse
 import tempfile
+import threading
 import subprocess
 from datetime import datetime
 
@@ -37,12 +53,96 @@ from jpype import JArray, JDouble
 
 PUB_TAG = "v1.0-icml2025-pub"
 PUB_COMMIT_SHA = "aa7947f"
-INT64_SAFE_MAX = 9.0e18
+INT64_SAFE_MAX = 9.0e15
+
+SUITES = {
+    "SuiteP1_HalfSpaceComparison": {
+        "aliases": ["comparison", "halfspace", "p1"],
+        "description": "3-way comparison (RPW_ICML_Fixed vs RPW_LMR vs PubRepo) on half_space, p=2..10",
+        "dataset": "half_space",
+        "n_values": [500, 1000, 2000],
+        "p_values": list(range(2, 11)),
+        "delta": 0.10,
+        "d": 2,
+        "trials": 2,
+        "solvers": ["RPW_ICML_Fixed", "RPW_ICML_PubRepo", "RPW_LMR"],
+    },
+    "SuiteP1_UniformComparison": {
+        "aliases": ["comparison-uniform", "uniform-p1", "p1-uniform"],
+        "description": "3-way comparison (RPW_ICML_Fixed vs RPW_LMR vs PubRepo) on uniform [0,1]^2, p=2..10",
+        "dataset": "uniform",
+        "n_values": [500, 1000, 2000],
+        "p_values": list(range(2, 11)),
+        "delta": 0.10,
+        "d": 2,
+        "trials": 2,
+        "solvers": ["RPW_ICML_Fixed", "RPW_ICML_PubRepo", "RPW_LMR"],
+    },
+    "SuiteP2_UniformHighP": {
+        "aliases": ["highp", "uniform", "p2"],
+        "description": "RPW_ICML_Fixed high-p ceiling (p=1..32, 300s timeout) on 5 uniform [0,1]^2 samplings per n",
+        "dataset": "uniform",
+        "n_values": [500, 1000, 2000],
+        "p_values": list(range(1, 33)),
+        "delta": 0.10,
+        "d": 2,
+        "trials": 5,
+        "solvers": ["RPW_ICML_Fixed"],
+    },
+    "SuiteP2_HalfSpaceHighP": {
+        "aliases": ["highp-halfspace", "halfspace-p2", "p2-halfspace"],
+        "description": "RPW_ICML_Fixed high-p ceiling (p=1..32, 300s timeout) on 5 half_space samplings per n",
+        "dataset": "half_space",
+        "n_values": [500, 1000, 2000],
+        "p_values": list(range(1, 33)),
+        "delta": 0.10,
+        "d": 2,
+        "trials": 5,
+        "solvers": ["RPW_ICML_Fixed"],
+    },
+}
+
+
+def resolve_suite_names(requested):
+    if not requested:
+        return ["SuiteP1_HalfSpaceComparison"]
+    alias_map = {}
+    for canonical, cfg in SUITES.items():
+        alias_map[canonical.lower()] = canonical
+        for al in cfg["aliases"]:
+            alias_map[al.lower()] = canonical
+
+    resolved = []
+    for name in requested:
+        key = name.strip().lower()
+        if key == "all":
+            for canonical in SUITES:
+                if canonical not in resolved:
+                    resolved.append(canonical)
+        elif key in alias_map:
+            canonical = alias_map[key]
+            if canonical not in resolved:
+                resolved.append(canonical)
+        else:
+            valid = ", ".join(list(SUITES.keys()) + ["all"])
+            raise ValueError(f"Unknown suite '{name}'. Valid options: {valid}")
+    return resolved
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Exponential p-scaling breakdown benchmark for (p, k)-RPW solvers."
+        description="Modular p-scaling limit suites for (p, k)-RPW solvers."
+    )
+    parser.add_argument(
+        "--suite",
+        nargs="+",
+        default=None,
+        help="Suite name(s) or aliases to run (e.g., comparison, highp, all). Default: comparison.",
+    )
+    parser.add_argument(
+        "--list-suites",
+        action="store_true",
+        help="List available p-scaling suites and exit.",
     )
     parser.add_argument(
         "--heap",
@@ -59,6 +159,12 @@ def parse_args():
         type=float,
         default=float(os.environ.get("PUB_TIMEOUT", "45.0")),
         help="Per-trial timeout in seconds for RPW_ICML_PubRepo (default: 45.0).",
+    )
+    parser.add_argument(
+        "--fixed-timeout",
+        type=float,
+        default=float(os.environ.get("FIXED_TIMEOUT", "300.0")),
+        help="Per-run timeout in seconds for RPW_ICML_Fixed (default: 300.0 = 5 min).",
     )
     parser.add_argument(
         "--out",
@@ -169,18 +275,36 @@ def generate_half_space(n, d=2, rng=None):
     return A, B
 
 
+def generate_uniform(n, d=2, rng=None):
+    if rng is None:
+        rng = np.random.default_rng()
+    A = rng.uniform(0.0, 1.0, size=(n, d))
+    B = rng.uniform(0.0, 1.0, size=(n, d))
+    return A, B
+
+
+def generate_dataset(dataset_name, n, d=2, rng=None):
+    if dataset_name == "half_space":
+        return generate_half_space(n, d=d, rng=rng)
+    if dataset_name == "uniform":
+        return generate_uniform(n, d=d, rng=rng)
+    raise ValueError(f"Unknown dataset '{dataset_name}'")
+
+
 def compute_cost_matrix(A, B, p):
     d = A.shape[1]
     D = cdist(A, B, metric="euclidean") / math.sqrt(d)
     return np.power(D, p)
 
 
-def run_fixed_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0):
+def run_fixed_icml(
+    n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0, timeout_s=300.0
+):
     jvm_before = get_jvm_used_mb(JavaRuntimeCls)
     t0 = time.perf_counter()
 
     max_c = float(np.max(C_np))
-    C_java = JArray(JArray(JDouble))(C_np.tolist())
+    C_java_unclamped = JArray(JArray(JDouble))(C_np.tolist())
     s1 = (2.0 * p * n) / delta
     max_iters = int(math.ceil((8.0 * p) / (delta ** 2)))
 
@@ -193,14 +317,48 @@ def run_fixed_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, 
     peak_jvm_delta = 0.0
     status = "OK"
 
+    JavaThread = jpype.JClass("java.lang.Thread")
+    worker_jthread = JavaThread.currentThread()
+    timed_out_flag = threading.Event()
+
+    def _on_timeout():
+        timed_out_flag.set()
+        try:
+            worker_jthread.interrupt()
+        except Exception:
+            pass
+
+    timer = threading.Timer(timeout_s, _on_timeout) if timeout_s and timeout_s > 0 else None
+    if timer is not None:
+        timer.daemon = True
+        timer.start()
+
     try:
         while guess <= min_val + delta / 4.0:
-            g = math.pow(guess, p)
-            s2 = (g * delta) / (2.0 * p)
-            if s2 <= 0.0 or (max_c / s2) > INT64_SAFE_MAX:
-                status = "INT64_SCALE_LIM"
+            if timed_out_flag.is_set() or (timeout_s and (time.perf_counter() - t0) > timeout_s):
+                status = f"TIMEOUT(>{int(timeout_s)}s)"
                 min_val = float("nan")
                 break
+
+            g = math.pow(guess, p)
+            s2 = (g * delta) / (2.0 * p)
+            if s2 <= 0.0:
+                status = "UNDERFLOW"
+                min_val = float("nan")
+                break
+
+            # Exact budget-clamping: edges with cost > g exceed the entire candidate matching
+            # budget and can never be selected; capping at g + 2*s2 prevents 64-bit integer
+            # overflow in Mapping.java without altering feasible paths or w_hat.
+            if max_c > 0.0 and (max_c / s2) > INT64_SAFE_MAX:
+                cap_val = g + 2.0 * s2
+                if (cap_val / s2) > INT64_SAFE_MAX:
+                    status = "INT64_SCALE_LIM"
+                    min_val = float("nan")
+                    break
+                C_java = JArray(JArray(JDouble))(np.minimum(C_np, cap_val).tolist())
+            else:
+                C_java = C_java_unclamped
 
             gtSolver = MappingCls(n, X_arr, Y_arr, C_java, delta, float(s1), float(s2), max_iters, True, p)
             APinfo = np.array(gtSolver.getAPinfo())
@@ -213,6 +371,11 @@ def run_fixed_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, 
             curr_mb = (rt.totalMemory() - rt.freeMemory()) / (1024.0 * 1024.0)
             peak_jvm_delta = max(peak_jvm_delta, curr_mb - jvm_before)
             del gtSolver
+
+            if timed_out_flag.is_set() or (timeout_s and (time.perf_counter() - t0) > timeout_s):
+                status = f"TIMEOUT(>{int(timeout_s)}s)"
+                min_val = float("nan")
+                break
 
             if APinfo.size == 0:
                 guess += delta / 4.0
@@ -254,13 +417,28 @@ def run_fixed_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, 
 
     except Exception as e:
         err_name = type(e).__name__
-        status = "OOM" if "OutOfMemoryError" in str(e) or "OutOfMemoryError" in err_name else f"ERR:{err_name}"
+        if timed_out_flag.is_set() or (timeout_s and (time.perf_counter() - t0) >= timeout_s):
+            status = f"TIMEOUT(>{int(timeout_s)}s)"
+        elif "OutOfMemoryError" in str(e) or "OutOfMemoryError" in err_name:
+            status = "OOM"
+        else:
+            status = f"ERR:{err_name}"
         min_val = float("nan")
     finally:
-        del C_java
+        if timer is not None:
+            timer.cancel()
+        try:
+            JavaThread.interrupted()
+        except Exception:
+            pass
+        del C_java_unclamped
         JavaRuntimeCls.getRuntime().gc()
 
     wall_s = time.perf_counter() - t0
+    if status == "OK" and timeout_s and wall_s > timeout_s:
+        status = f"TIMEOUT(>{int(timeout_s)}s)"
+        min_val = float("nan")
+
     return {
         "method": "RPW_ICML_Fixed",
         "status": status,
@@ -412,6 +590,7 @@ print(json.dumps({{
     "rss_mb": 0.0,
 }}))
 """
+    t_sub_0 = time.perf_counter()
     try:
         proc = subprocess.run(
             [sys.executable, "-c", worker_code],
@@ -419,12 +598,13 @@ print(json.dumps({{
             text=True,
             timeout=timeout_s,
         )
+        elapsed_s = time.perf_counter() - t_sub_0
         if proc.returncode != 0:
             return {
                 "method": "RPW_ICML_PubRepo",
                 "status": f"CRASH(rc={proc.returncode})",
                 "w_hat": float("nan"),
-                "wall_s": timeout_s,
+                "wall_s": elapsed_s,
                 "java_s": float("nan"),
                 "guesses": -1,
                 "gt_iters": -1,
@@ -452,42 +632,42 @@ print(json.dumps({{
             os.remove(tmp_npy)
 
 
-def main():
-    args = parse_args()
-    args.pub_dir = ensure_pub_snapshot(args.pub_dir)
-    
-    import faster_rpw
-    from faster_rpw import solver as RPWMod
+def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
+    cfg = SUITES[suite_name]
+    dataset_name = cfg["dataset"]
+    n_values = cfg["n_values"]
+    p_values = cfg["p_values"]
+    delta = cfg["delta"]
+    d = cfg["d"]
+    trials = cfg["trials"]
+    solvers = cfg["solvers"]
 
-    faster_rpw.ensure_jvm(args.heap)
-
-    from optimaltransport import Mapping as MappingCls
-    from java.lang import Runtime as JavaRuntimeCls # type: ignore[import-not-found]
+    if "RPW_ICML_PubRepo" in solvers:
+        args.pub_dir = ensure_pub_snapshot(args.pub_dir)
 
     os.makedirs("results", exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d-%H-%M")
-    csv_path = args.out or f"results/exp_p_scaling_limit_{ts}.csv"
-
-    n_values = [500, 1000, 2000]
-    p_values = list(range(2, 11))
-    delta = 0.10
-    d = 2
-    trials = 2
+    csv_path = args.out or f"results/exp_p_scaling_limit_{suite_name}_{ts}.csv"
 
     fieldnames = [
-        "dataset", "n", "d", "p", "delta", "trial",
+        "suite", "dataset", "n", "d", "p", "delta", "trial",
         "method", "status", "w_hat", "wall_s", "java_s",
         "guesses", "gt_iters", "ap_len", "jvm_mb", "rss_mb",
     ]
 
     lmr_broken_n = set()
     pub_broken = False
+    fixed_broken_n_trial = set()
 
     with open(csv_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
 
-        print(f"Running exponential p-scaling sweep: n={n_values}, p={p_values}, delta={delta}, trials={trials}")
+        print(f"=== Running {suite_name} ===")
+        print(
+            f"Dataset={dataset_name} | n={n_values} | p={p_values[0]}..{p_values[-1]} | "
+            f"delta={delta} | trials={trials} | fixed_timeout={args.fixed_timeout}s"
+        )
         print(f"Writing results to: {csv_path}\n")
         header = (
             f"{'n':>5} {'p':>2} {'tr':>2} | {'Method':<18} | {'Status':<16} | "
@@ -497,69 +677,97 @@ def main():
         print("-" * len(header))
 
         for n in n_values:
-            for p in p_values:
-                for trial in range(trials):
-                    rng = np.random.default_rng(5000 * trial + 31 * n + p)
-                    A, B = generate_half_space(n, d=d, rng=rng)
-                    C_np = compute_cost_matrix(A, B, p)
-                    X_arr = JArray(JDouble)([1.0 / n] * n)
-                    Y_arr = JArray(JDouble)([1.0 / n] * n)
+            trial_point_clouds = {}
+            for trial in range(trials):
+                rng = np.random.default_rng(5000 * trial + 31 * n + (7 if dataset_name == "uniform" else 0))
+                trial_point_clouds[trial] = generate_dataset(dataset_name, n, d=d, rng=rng)
 
+            for trial in range(trials):
+                A, B = trial_point_clouds[trial]
+                X_arr = JArray(JDouble)([1.0 / n] * n)
+                Y_arr = JArray(JDouble)([1.0 / n] * n)
+
+                for p in p_values:
+                    if (n, trial) in fixed_broken_n_trial and solvers == ["RPW_ICML_Fixed"]:
+                        break
+
+                    C_np = compute_cost_matrix(A, B, p)
                     results = []
 
-                    res_fixed = run_fixed_icml(
-                        n, X_arr, Y_arr, C_np, delta=delta, p=p,
-                        MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod
-                    )
-                    results.append(res_fixed)
+                    if "RPW_ICML_Fixed" in solvers:
+                        if (n, trial) in fixed_broken_n_trial:
+                            res_fixed = {
+                                "method": "RPW_ICML_Fixed",
+                                "status": "SKIP(PREV_STOP)",
+                                "w_hat": float("nan"),
+                                "wall_s": 0.0,
+                                "java_s": float("nan"),
+                                "guesses": -1,
+                                "gt_iters": -1,
+                                "ap_len": -1,
+                                "jvm_mb": float("nan"),
+                                "rss_mb": 0.0,
+                            }
+                        else:
+                            res_fixed = run_fixed_icml(
+                                n, X_arr, Y_arr, C_np, delta=delta, p=p,
+                                MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod,
+                                timeout_s=args.fixed_timeout,
+                            )
+                            if res_fixed["status"] != "OK":
+                                fixed_broken_n_trial.add((n, trial))
+                        results.append(res_fixed)
 
-                    if pub_broken:
-                        res_pub = {
-                            "method": "RPW_ICML_PubRepo",
-                            "status": "SKIP(32b_OVF)",
-                            "w_hat": float("nan"),
-                            "wall_s": 0.0,
-                            "java_s": float("nan"),
-                            "guesses": -1,
-                            "gt_iters": -1,
-                            "ap_len": -1,
-                            "jvm_mb": float("nan"),
-                            "rss_mb": 0.0,
-                        }
-                    else:
-                        res_pub = run_pub_subprocess(
-                            n, C_np, delta=delta, p=p,
-                            pub_repo_dir=args.pub_dir, timeout_s=args.pub_timeout
-                        )
-                        if res_pub["status"] != "OK":
-                            pub_broken = True
-                    results.append(res_pub)
+                    if "RPW_ICML_PubRepo" in solvers:
+                        if pub_broken:
+                            res_pub = {
+                                "method": "RPW_ICML_PubRepo",
+                                "status": "SKIP(32b_OVF)",
+                                "w_hat": float("nan"),
+                                "wall_s": 0.0,
+                                "java_s": float("nan"),
+                                "guesses": -1,
+                                "gt_iters": -1,
+                                "ap_len": -1,
+                                "jvm_mb": float("nan"),
+                                "rss_mb": 0.0,
+                            }
+                        else:
+                            res_pub = run_pub_subprocess(
+                                n, C_np, delta=delta, p=p,
+                                pub_repo_dir=args.pub_dir, timeout_s=args.pub_timeout
+                            )
+                            if res_pub["status"] != "OK":
+                                pub_broken = True
+                        results.append(res_pub)
 
-                    if n in lmr_broken_n:
-                        res_lmr = {
-                            "method": "RPW_LMR",
-                            "status": "SKIP(PREV_FAIL)",
-                            "w_hat": float("nan"),
-                            "wall_s": 0.0,
-                            "java_s": float("nan"),
-                            "guesses": -1,
-                            "gt_iters": -1,
-                            "ap_len": -1,
-                            "jvm_mb": float("nan"),
-                            "rss_mb": 0.0,
-                        }
-                    else:
-                        res_lmr = run_lmr_baseline(
-                            n, X_arr, Y_arr, C_np, delta=delta, p=p,
-                            MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod
-                        )
-                        if res_lmr["status"] != "OK":
-                            lmr_broken_n.add(n)
-                    results.append(res_lmr)
+                    if "RPW_LMR" in solvers:
+                        if n in lmr_broken_n:
+                            res_lmr = {
+                                "method": "RPW_LMR",
+                                "status": "SKIP(PREV_FAIL)",
+                                "w_hat": float("nan"),
+                                "wall_s": 0.0,
+                                "java_s": float("nan"),
+                                "guesses": -1,
+                                "gt_iters": -1,
+                                "ap_len": -1,
+                                "jvm_mb": float("nan"),
+                                "rss_mb": 0.0,
+                            }
+                        else:
+                            res_lmr = run_lmr_baseline(
+                                n, X_arr, Y_arr, C_np, delta=delta, p=p,
+                                MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod
+                            )
+                            if res_lmr["status"] != "OK":
+                                lmr_broken_n.add(n)
+                        results.append(res_lmr)
 
                     for r in results:
                         row = {
-                            "dataset": "half_space",
+                            "suite": suite_name,
+                            "dataset": dataset_name,
                             "n": n,
                             "d": d,
                             "p": p,
@@ -586,6 +794,31 @@ def main():
                             f"{n:>5} {p:>2} {trial:>2} | {r['method']:<18} | {r['status']:<16} | "
                             f"{w_str:>7} | {r['wall_s']:>8.3f} {j_str} {r['gt_iters']:>9d} {m_str}"
                         )
+        print()
+
+
+def main():
+    args = parse_args()
+    if args.list_suites:
+        print("Available p-scaling suites:")
+        for canonical, cfg in SUITES.items():
+            aliases = ", ".join(cfg["aliases"])
+            print(f"  - {canonical:<28} | aliases: {aliases}")
+            print(f"      {cfg['description']}")
+        return
+
+    suite_names = resolve_suite_names(args.suite)
+
+    import faster_rpw
+    from faster_rpw import solver as RPWMod
+
+    faster_rpw.ensure_jvm(args.heap)
+
+    MappingCls = jpype.JClass("optimaltransport.Mapping")
+    JavaRuntimeCls = jpype.JClass("java.lang.Runtime")
+
+    for suite_name in suite_names:
+        run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod)
 
 
 if __name__ == "__main__":
