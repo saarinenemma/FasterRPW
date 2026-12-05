@@ -86,6 +86,8 @@ def _normalize_solver_name(raw_name: str) -> str:
         return "RPW-LMR"
     if "pub" in low:
         return "RPW-ICML-Pub"
+    if "prun" in low:
+        return "RPW-Pruned"
     if "fixed" in low or "icml" in low:
         return "RPW-fixed"
     return raw_name.strip()
@@ -146,10 +148,10 @@ def aggregate_results(rows: list[PScalingRow]) -> dict[tuple[int, float, str], d
     for r in rows:
         grouped[(r.n, r.p, r.solver)].append(r)
 
-    # Reference w_hat per (n, p) preferring 64-bit RPW-fixed over 32-bit RPW-LMR
+    # Reference w_hat per (n, p) preferring pure-long RPW-Pruned -> RPW-fixed -> RPW-LMR
     ref_w: dict[tuple[int, float], float] = {}
     for n_val, p_val in sorted({(r.n, r.p) for r in rows}):
-        for pref in ("RPW-fixed", "RPW-LMR"):
+        for pref in ("RPW-Pruned", "RPW-fixed", "RPW-LMR"):
             vals = [
                 r.w_hat
                 for r in rows
@@ -181,8 +183,8 @@ def aggregate_results(rows: list[PScalingRow]) -> dict[tuple[int, float, str], d
             if ref_val is not None and ref_val > 0 and it.w_hat is not None:
                 err = abs(it.w_hat - ref_val) / ref_val
                 all_rel_errs.append(err)
-                if solver != "RPW-fixed" and err > REL_ERR_OVERFLOW_THRESH:
-                    fail_reasons.add("SILENT_32B_OVF")
+                if solver != "RPW-Pruned" and abs(it.w_hat - ref_val) > (it.delta + 1.0 / n_val + 1e-4) and err > REL_ERR_OVERFLOW_THRESH:
+                    fail_reasons.add("SILENT_FAIL")
                     continue
 
             ok_items.append(it)
@@ -313,6 +315,7 @@ def _plot_single_n_wallclock(
     styles = {
         "RPW-LMR": {"color": "#1f77b4", "marker": "o", "linestyle": "-"},
         "RPW-fixed": {"color": "#d95f02", "marker": "s", "linestyle": "--"},
+        "RPW-Pruned": {"color": "#2ca02c", "marker": "^", "linestyle": "-."},
     }
 
     all_p_for_n = sorted({p for (nn, p, _) in summary.keys() if nn == n_val})
@@ -436,7 +439,7 @@ def build_wallclock_plots(
     available_solvers = {k[2] for k in summary.keys()}
     is_single_solver_trials = (available_solvers == {"RPW-fixed"}) and (len({r.trial for r in rows}) > 1)
 
-    target_solvers = [s for s in ["RPW-LMR", "RPW-fixed"] if s in available_solvers]
+    target_solvers = [s for s in ["RPW-LMR", "RPW-fixed", "RPW-Pruned"] if s in available_solvers]
     if not target_solvers:
         target_solvers = sorted(available_solvers)
 

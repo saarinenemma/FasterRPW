@@ -2,27 +2,29 @@
 exp_p_scaling_limit.py
 Modular p-scaling benchmark suites for (p, k)-RPW solvers:
 
-  1. SuiteP1_HalfSpaceComparison (aliases: comparison, halfspace, p1)
-     3-way comparison (RPW_ICML_Fixed vs RPW_LMR vs RPW_ICML_PubRepo) on
-     half_space across n in {500, 1000, 2000} and p = 2..10.
+1. SuiteP1_HalfSpaceComparison (aliases: comparison, halfspace, p1)
+     4-way comparison (RPW_Pruned vs RPW_ICML_Fixed vs RPW_LMR vs RPW_ICML_PubRepo)
+     on half_space across n in {500, 1000, 2000} and p = 2..10.
 
-  2. SuiteP1_UniformComparison (aliases: comparison-uniform, uniform-p1, p1-uniform)
-     Equivalent 3-way comparison (RPW_ICML_Fixed vs RPW_LMR vs RPW_ICML_PubRepo)
-     on uniform [0,1]^2 across n in {500, 1000, 2000} and p = 2..10.
+2. SuiteP1_UniformComparison (aliases: comparison-uniform, uniform-p1, p1-uniform)
+     Equivalent 4-way comparison on uniform [0,1]^2 across n in {500, 1000, 2000} and p = 2..10.
 
-  3. SuiteP2_UniformHighP (aliases: highp, uniform, p2)
-     Stress-tests RPW_ICML_Fixed (with exact budget-clamping) up to p = 32
-     with a 300s (5 min) per-run timeout across n in {500, 1000, 2000} and
-     5 independent uniform [0,1]^2 samplings per n.
+3. SuiteP2_UniformHighP (aliases: highp, uniform, p2)
+     Stress-tests RPW_ICML_Fixed (long -> BigInteger) and RPW_Pruned up to p = 32
+     with a 300s per-run timeout across n in {500, 1000, 2000} and 5 uniform samplings.
 
-  4. SuiteP2_HalfSpaceHighP (aliases: highp-halfspace, halfspace-p2, p2-halfspace)
-     Equivalent RPW_ICML_Fixed high-p stress-test (p = 1..32, 300s timeout)
-     across n in {500, 1000, 2000} and 5 independent half_space samplings per n.
+4. SuiteP2_HalfSpaceHighP (aliases: highp-halfspace, halfspace-p2, p2-halfspace)
+     Equivalent high-p stress-test (p = 1..32, 300s timeout) across 5 half_space samplings.
+
+5. SuiteP3_FixedVsPruned (aliases: pruned, fixed-vs-pruned, p3)
+     Head-to-head comparison of RPW_ICML_Fixed vs RPW_Pruned across p = 2..32
+     measuring wallclock speedup, BigInteger fallback usage, and % pruned edges.
 
 Usage:
   python -u experiments/exp_p_scaling_limit.py --list-suites
-  python -u experiments/exp_p_scaling_limit.py --suite highp --heap=-Xmx12g
   python -u experiments/exp_p_scaling_limit.py --suite comparison --heap=-Xmx12g
+  python -u experiments/exp_p_scaling_limit.py --suite pruned --heap=-Xmx12g
+  python -u experiments/exp_p_scaling_limit.py --suite highp --heap=-Xmx12g
 """
 
 import os
@@ -58,47 +60,58 @@ INT64_SAFE_MAX = 9.0e15
 SUITES = {
     "SuiteP1_HalfSpaceComparison": {
         "aliases": ["comparison", "halfspace", "p1"],
-        "description": "3-way comparison (RPW_ICML_Fixed vs RPW_LMR vs PubRepo) on half_space, p=2..10",
+        "description": "4-way comparison (RPW_Pruned vs RPW_ICML_Fixed vs RPW_LMR vs PubRepo) on half_space, p=2..10",
         "dataset": "half_space",
         "n_values": [500, 1000, 2000],
         "p_values": list(range(2, 11)),
         "delta": 0.10,
         "d": 2,
         "trials": 2,
-        "solvers": ["RPW_ICML_Fixed", "RPW_ICML_PubRepo", "RPW_LMR"],
+        "solvers": ["RPW_Pruned", "RPW_ICML_Fixed", "RPW_ICML_PubRepo", "RPW_LMR"],
     },
     "SuiteP1_UniformComparison": {
         "aliases": ["comparison-uniform", "uniform-p1", "p1-uniform"],
-        "description": "3-way comparison (RPW_ICML_Fixed vs RPW_LMR vs PubRepo) on uniform [0,1]^2, p=2..10",
+        "description": "4-way comparison (RPW_Pruned vs RPW_ICML_Fixed vs RPW_LMR vs PubRepo) on uniform [0,1]^2, p=2..10",
         "dataset": "uniform",
         "n_values": [500, 1000, 2000],
         "p_values": list(range(2, 11)),
         "delta": 0.10,
         "d": 2,
         "trials": 2,
-        "solvers": ["RPW_ICML_Fixed", "RPW_ICML_PubRepo", "RPW_LMR"],
+        "solvers": ["RPW_Pruned", "RPW_ICML_Fixed", "RPW_ICML_PubRepo", "RPW_LMR"],
     },
     "SuiteP2_UniformHighP": {
         "aliases": ["highp", "uniform", "p2"],
-        "description": "RPW_ICML_Fixed high-p ceiling (p=1..32, 300s timeout) on 5 uniform [0,1]^2 samplings per n",
+        "description": "High-p ceiling (p=1..32, 300s timeout) for RPW_Pruned & RPW_ICML_Fixed on 5 uniform [0,1]^2 samplings",
         "dataset": "uniform",
         "n_values": [500, 1000, 2000],
         "p_values": list(range(1, 33)),
         "delta": 0.10,
         "d": 2,
         "trials": 5,
-        "solvers": ["RPW_ICML_Fixed"],
+        "solvers": ["RPW_Pruned", "RPW_ICML_Fixed"],
     },
     "SuiteP2_HalfSpaceHighP": {
         "aliases": ["highp-halfspace", "halfspace-p2", "p2-halfspace"],
-        "description": "RPW_ICML_Fixed high-p ceiling (p=1..32, 300s timeout) on 5 half_space samplings per n",
+        "description": "High-p ceiling (p=1..32, 300s timeout) for RPW_Pruned & RPW_ICML_Fixed on 5 half_space samplings",
         "dataset": "half_space",
         "n_values": [500, 1000, 2000],
         "p_values": list(range(1, 33)),
         "delta": 0.10,
         "d": 2,
         "trials": 5,
-        "solvers": ["RPW_ICML_Fixed"],
+        "solvers": ["RPW_Pruned", "RPW_ICML_Fixed"],
+    },
+    "SuiteP3_FixedVsPruned": {
+        "aliases": ["pruned", "fixed-vs-pruned", "p3"],
+        "description": "Head-to-head RPW_ICML_Fixed vs RPW_Pruned across p=2..32 (speedup, BigInt usage, % pruned edges)",
+        "dataset": "uniform",
+        "n_values": [500, 1000, 2000],
+        "p_values": [2, 4, 6, 8, 9, 10, 12, 16, 20, 24, 28, 32],
+        "delta": 0.10,
+        "d": 2,
+        "trials": 3,
+        "solvers": ["RPW_Pruned", "RPW_ICML_Fixed"],
     },
 }
 
@@ -137,7 +150,7 @@ def parse_args():
         "--suite",
         nargs="+",
         default=None,
-        help="Suite name(s) or aliases to run (e.g., comparison, highp, all). Default: comparison.",
+        help="Suite name(s) or aliases to run (e.g., comparison, pruned, highp, all). Default: comparison.",
     )
     parser.add_argument(
         "--list-suites",
@@ -164,7 +177,7 @@ def parse_args():
         "--fixed-timeout",
         type=float,
         default=float(os.environ.get("FIXED_TIMEOUT", "300.0")),
-        help="Per-run timeout in seconds for RPW_ICML_Fixed (default: 300.0 = 5 min).",
+        help="Per-run timeout in seconds for RPW_ICML_Fixed and RPW_Pruned (default: 300.0 = 5 min).",
     )
     parser.add_argument(
         "--out",
@@ -175,10 +188,6 @@ def parse_args():
 
 
 def ensure_pub_snapshot(pub_repo_dir, tag=PUB_TAG, expected_sha=PUB_COMMIT_SHA):
-    """
-    Guarantees that `pub_repo_dir` exists and is checked out at the exact immutable
-    publication snapshot (`v1.0-icml2025-pub` / `aa7947f`).
-    """
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     abs_pub_dir = os.path.abspath(pub_repo_dir)
 
@@ -229,7 +238,6 @@ def ensure_pub_snapshot(pub_repo_dir, tag=PUB_TAG, expected_sha=PUB_COMMIT_SHA):
 
 
 def get_python_rss_mb():
-    """Current peak process RSS in MB (Linux/macOS via resource; Windows via ctypes psapi)."""
     if resource is not None:
         try:
             rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -297,16 +305,35 @@ def compute_cost_matrix(A, B, p):
     return np.power(D, p)
 
 
-def run_fixed_icml(
-    n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0, timeout_s=300.0
+def _run_icml_variant(
+    method_name,
+    enable_pruning,
+    n,
+    X_arr,
+    Y_arr,
+    C_np,
+    delta,
+    p,
+    MappingCls,
+    JavaRuntimeCls,
+    RPWMod,
+    k=1.0,
+    timeout_s=300.0,
 ):
     jvm_before = get_jvm_used_mb(JavaRuntimeCls)
     t0 = time.perf_counter()
 
-    max_c = float(np.max(C_np))
-    C_java_unclamped = JArray(JArray(JDouble))(C_np.tolist())
+    k_pow_p = float(k) ** int(p)
+    C_norm = (C_np / k_pow_p) if k != 1.0 else C_np
+    C_java = JArray(JArray(JDouble))(C_norm.tolist())
+
     s1 = (2.0 * p * n) / delta
     max_iters = int(math.ceil((8.0 * p) / (delta ** 2)))
+    global_max_cost = (
+        float(n) * math.pow((1.0 + delta / 4.0) / float(k), p)
+        if enable_pruning
+        else float("inf")
+    )
 
     min_val = 1.0
     guess = delta / 4.0
@@ -314,6 +341,9 @@ def run_fixed_icml(
     total_iters = 0
     total_ap_len = 0
     guesses = 0
+    bigint_guesses = 0
+    total_pruned_edges = 0
+    total_candidate_edges = 0
     peak_jvm_delta = 0.0
     status = "OK"
 
@@ -340,32 +370,29 @@ def run_fixed_icml(
                 min_val = float("nan")
                 break
 
-            g = math.pow(guess, p)
+            g = math.pow(guess / float(k), p)
             s2 = (g * delta) / (2.0 * p)
             if s2 <= 0.0:
                 status = "UNDERFLOW"
                 min_val = float("nan")
                 break
 
-            # Exact budget-clamping: edges with cost > g exceed the entire candidate matching
-            # budget and can never be selected; capping at g + 2*s2 prevents 64-bit integer
-            # overflow in Mapping.java without altering feasible paths or w_hat.
-            if max_c > 0.0 and (max_c / s2) > INT64_SAFE_MAX:
-                cap_val = g + 2.0 * s2
-                if (cap_val / s2) > INT64_SAFE_MAX:
-                    status = "INT64_SCALE_LIM"
-                    min_val = float("nan")
-                    break
-                C_java = JArray(JArray(JDouble))(np.minimum(C_np, cap_val).tolist())
-            else:
-                C_java = C_java_unclamped
+            max_allowed = min(global_max_cost, float(n) * g) if enable_pruning else float("inf")
 
-            gtSolver = MappingCls(n, X_arr, Y_arr, C_java, delta, float(s1), float(s2), max_iters, True, p)
-            APinfo = np.array(gtSolver.getAPinfo())
+            gtSolver = MappingCls(
+                n, X_arr, Y_arr, C_java, delta, float(s1), float(s2),
+                max_iters, True, p, float(max_allowed), True
+            )
             java_s += float(gtSolver.getTimeTaken())
             total_iters += int(gtSolver.getIterations())
             total_ap_len += int(gtSolver.getAPLengths())
             guesses += 1
+            if gtSolver.isUsedBigInt():
+                bigint_guesses += 1
+            total_pruned_edges += int(gtSolver.getPrunedCount())
+            total_candidate_edges += n * n
+
+            cumFlow, cumCost = RPWMod._extract_ap_curves(gtSolver, s1, s2, k_pow_p)
 
             rt = JavaRuntimeCls.getRuntime()
             curr_mb = (rt.totalMemory() - rt.freeMemory()) / (1024.0 * 1024.0)
@@ -377,20 +404,9 @@ def run_fixed_icml(
                 min_val = float("nan")
                 break
 
-            if APinfo.size == 0:
+            if cumFlow is None:
                 guess += delta / 4.0
                 continue
-
-            clean_mask = APinfo[:, 2] >= 1
-            APinfo_cleaned = APinfo[clean_mask]
-            if APinfo_cleaned.shape[0] == 0:
-                guess += delta / 4.0
-                continue
-
-            betas = APinfo_cleaned[:, 2] / float(s1)
-            cost_AP = APinfo_cleaned[:, 3] * float(s2) / float(s1)
-            cumCost = np.cumsum(cost_AP)
-            cumFlow = np.cumsum(betas)
 
             estimate = (k * max(0.0, 1.0 - cumFlow[-1])) ** p
             if estimate > cumCost[-1]:
@@ -431,7 +447,7 @@ def run_fixed_icml(
             JavaThread.interrupted()
         except Exception:
             pass
-        del C_java_unclamped
+        del C_java
         JavaRuntimeCls.getRuntime().gc()
 
     wall_s = time.perf_counter() - t0
@@ -439,18 +455,44 @@ def run_fixed_icml(
         status = f"TIMEOUT(>{int(timeout_s)}s)"
         min_val = float("nan")
 
+    pruned_pct = (
+        100.0 * total_pruned_edges / total_candidate_edges
+        if total_candidate_edges > 0
+        else 0.0
+    )
+
     return {
-        "method": "RPW_ICML_Fixed",
+        "method": method_name,
         "status": status,
         "w_hat": float(min_val),
         "wall_s": wall_s,
         "java_s": java_s,
         "guesses": guesses,
+        "bigint_guesses": bigint_guesses,
+        "pruned_pct": pruned_pct,
         "gt_iters": total_iters,
         "ap_len": total_ap_len,
         "jvm_mb": max(0.0, peak_jvm_delta),
         "rss_mb": get_python_rss_mb(),
     }
+
+
+def run_fixed_icml(
+    n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0, timeout_s=300.0
+):
+    return _run_icml_variant(
+        "RPW_ICML_Fixed", False, n, X_arr, Y_arr, C_np, delta, p,
+        MappingCls, JavaRuntimeCls, RPWMod, k=k, timeout_s=timeout_s
+    )
+
+
+def run_pruned_icml(
+    n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0, timeout_s=300.0
+):
+    return _run_icml_variant(
+        "RPW_Pruned", True, n, X_arr, Y_arr, C_np, delta, p,
+        MappingCls, JavaRuntimeCls, RPWMod, k=k, timeout_s=timeout_s
+    )
 
 
 def run_lmr_baseline(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0):
@@ -469,7 +511,10 @@ def run_lmr_baseline(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls
         if (max_c * alphaa) > INT64_SAFE_MAX or s1 > INT64_SAFE_MAX:
             raise OverflowError("INT64_SCALE_LIM")
 
-        gtSolver = MappingCls(n, X_arr, Y_arr, C_java, new_delta, float(s1), float(1.0 / alphaa), n ** 2, False, p)
+        gtSolver = MappingCls(
+            n, X_arr, Y_arr, C_java, new_delta, float(s1), float(1.0 / alphaa),
+            n ** 2, False, p, float("inf"), False
+        )
         APinfo = np.array(gtSolver.getAPinfo())
         java_s = float(gtSolver.getTimeTaken())
         gt_iters = int(gtSolver.getIterations())
@@ -532,6 +577,8 @@ def run_lmr_baseline(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls
         "wall_s": wall_s,
         "java_s": java_s,
         "guesses": 1,
+        "bigint_guesses": 0,
+        "pruned_pct": 0.0,
         "gt_iters": gt_iters,
         "ap_len": ap_len,
         "jvm_mb": peak_jvm_delta,
@@ -584,6 +631,8 @@ print(json.dumps({{
     "wall_s": wall_s,
     "java_s": java_time,
     "guesses": -1,
+    "bigint_guesses": 0,
+    "pruned_pct": 0.0,
     "gt_iters": -1,
     "ap_len": -1,
     "jvm_mb": max(0.0, jvm_after - jvm_before),
@@ -607,6 +656,8 @@ print(json.dumps({{
                 "wall_s": elapsed_s,
                 "java_s": float("nan"),
                 "guesses": -1,
+                "bigint_guesses": 0,
+                "pruned_pct": 0.0,
                 "gt_iters": -1,
                 "ap_len": -1,
                 "jvm_mb": 0.0,
@@ -622,6 +673,8 @@ print(json.dumps({{
             "wall_s": timeout_s,
             "java_s": float("nan"),
             "guesses": -1,
+            "bigint_guesses": 0,
+            "pruned_pct": 0.0,
             "gt_iters": -1,
             "ap_len": -1,
             "jvm_mb": 0.0,
@@ -630,6 +683,33 @@ print(json.dumps({{
     finally:
         if os.path.exists(tmp_npy):
             os.remove(tmp_npy)
+
+
+def verify_run_invariants(r, n, delta, prev_w_hat=None, ref_w_hat=None):
+    """
+    Distinguishes genuine speedups from silent arithmetic failures using:
+      1. Domain bounds: w_hat in [0, 1] and non-trivial execution.
+      2. Jensen/L_p monotonicity: w*(p) is non-decreasing in p on a fixed point cloud.
+      3. Cross-solver agreement against RPW_Pruned (pure long arithmetic): |w - w_pruned| <= delta + 1/n.
+    """
+    if r["status"] != "OK":
+        return r
+    w = r["w_hat"]
+    if math.isnan(w) or w < -1e-6 or w > 1.0 + 1e-6:
+        r["status"] = "SILENT_FAIL(BOUNDS)"
+        return r
+    if r["guesses"] == 0 or (w < 1.0 - delta and r["gt_iters"] == 0):
+        r["status"] = "SILENT_FAIL(NO_WORK)"
+        return r
+    if prev_w_hat is not None and not math.isnan(prev_w_hat):
+        if w < prev_w_hat - (2.0 * delta + 1e-4):
+            r["status"] = "SILENT_FAIL(NON_MONOTONE)"
+            return r
+    if ref_w_hat is not None and not math.isnan(ref_w_hat) and r["method"] != "RPW_Pruned":
+        if abs(w - ref_w_hat) > (delta + 1.0 / n + 1e-4):
+            r["status"] = "SILENT_FAIL(REF_DRIFT)"
+            return r
+    return r
 
 
 def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
@@ -652,12 +732,12 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
     fieldnames = [
         "suite", "dataset", "n", "d", "p", "delta", "trial",
         "method", "status", "w_hat", "wall_s", "java_s",
-        "guesses", "gt_iters", "ap_len", "jvm_mb", "rss_mb",
+        "guesses", "bigint_guesses", "pruned_pct", "gt_iters", "ap_len", "jvm_mb", "rss_mb",
     ]
 
     lmr_broken_n = set()
     pub_broken = False
-    fixed_broken_n_trial = set()
+    stopped_n_trial_method = set()
 
     with open(csv_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -670,8 +750,8 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
         )
         print(f"Writing results to: {csv_path}\n")
         header = (
-            f"{'n':>5} {'p':>2} {'tr':>2} | {'Method':<18} | {'Status':<16} | "
-            f"{'w_hat':>7} | {'Wall(s)':>8} {'Java(s)':>8} {'Iters':>9} {'JVM(MB)':>8}"
+            f"{'n':>5} {'p':>2} {'tr':>2} | {'Method':<18} | {'Status':<18} | "
+            f"{'w_hat':>7} | {'Wall(s)':>8} {'Java(s)':>8} {'Prune%':>6} {'BigInt':>6} {'JVM(MB)':>8}"
         )
         print(header)
         print("-" * len(header))
@@ -686,16 +766,56 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                 A, B = trial_point_clouds[trial]
                 X_arr = JArray(JDouble)([1.0 / n] * n)
                 Y_arr = JArray(JDouble)([1.0 / n] * n)
+                prev_w_by_method = {}
 
                 for p in p_values:
-                    if (n, trial) in fixed_broken_n_trial and solvers == ["RPW_ICML_Fixed"]:
+                    active_solvers = [
+                        m for m in solvers
+                        if (n, trial, m) not in stopped_n_trial_method
+                        and not (m == "RPW_LMR" and n in lmr_broken_n)
+                        and not (m == "RPW_ICML_PubRepo" and pub_broken)
+                    ]
+                    if not active_solvers:
                         break
 
                     C_np = compute_cost_matrix(A, B, p)
                     results = []
+                    pruned_ref_w = None
+
+                    if "RPW_Pruned" in solvers:
+                        if (n, trial, "RPW_Pruned") in stopped_n_trial_method:
+                            res_pruned = {
+                                "method": "RPW_Pruned",
+                                "status": "SKIP(PREV_STOP)",
+                                "w_hat": float("nan"),
+                                "wall_s": 0.0,
+                                "java_s": float("nan"),
+                                "guesses": -1,
+                                "bigint_guesses": 0,
+                                "pruned_pct": 0.0,
+                                "gt_iters": -1,
+                                "ap_len": -1,
+                                "jvm_mb": float("nan"),
+                                "rss_mb": 0.0,
+                            }
+                        else:
+                            res_pruned = run_pruned_icml(
+                                n, X_arr, Y_arr, C_np, delta=delta, p=p,
+                                MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod,
+                                timeout_s=args.fixed_timeout,
+                            )
+                            res_pruned = verify_run_invariants(
+                                res_pruned, n, delta, prev_w_hat=prev_w_by_method.get("RPW_Pruned")
+                            )
+                            if res_pruned["status"] == "OK":
+                                prev_w_by_method["RPW_Pruned"] = res_pruned["w_hat"]
+                                pruned_ref_w = res_pruned["w_hat"]
+                            else:
+                                stopped_n_trial_method.add((n, trial, "RPW_Pruned"))
+                        results.append(res_pruned)
 
                     if "RPW_ICML_Fixed" in solvers:
-                        if (n, trial) in fixed_broken_n_trial:
+                        if (n, trial, "RPW_ICML_Fixed") in stopped_n_trial_method:
                             res_fixed = {
                                 "method": "RPW_ICML_Fixed",
                                 "status": "SKIP(PREV_STOP)",
@@ -703,6 +823,8 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                                 "wall_s": 0.0,
                                 "java_s": float("nan"),
                                 "guesses": -1,
+                                "bigint_guesses": 0,
+                                "pruned_pct": 0.0,
                                 "gt_iters": -1,
                                 "ap_len": -1,
                                 "jvm_mb": float("nan"),
@@ -714,8 +836,17 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                                 MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod,
                                 timeout_s=args.fixed_timeout,
                             )
-                            if res_fixed["status"] != "OK":
-                                fixed_broken_n_trial.add((n, trial))
+                            res_fixed = verify_run_invariants(
+                                res_fixed,
+                                n,
+                                delta,
+                                prev_w_hat=prev_w_by_method.get("RPW_ICML_Fixed"),
+                                ref_w_hat=pruned_ref_w,
+                            )
+                            if res_fixed["status"] == "OK":
+                                prev_w_by_method["RPW_ICML_Fixed"] = res_fixed["w_hat"]
+                            else:
+                                stopped_n_trial_method.add((n, trial, "RPW_ICML_Fixed"))
                         results.append(res_fixed)
 
                     if "RPW_ICML_PubRepo" in solvers:
@@ -727,6 +858,8 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                                 "wall_s": 0.0,
                                 "java_s": float("nan"),
                                 "guesses": -1,
+                                "bigint_guesses": 0,
+                                "pruned_pct": 0.0,
                                 "gt_iters": -1,
                                 "ap_len": -1,
                                 "jvm_mb": float("nan"),
@@ -737,7 +870,16 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                                 n, C_np, delta=delta, p=p,
                                 pub_repo_dir=args.pub_dir, timeout_s=args.pub_timeout
                             )
-                            if res_pub["status"] != "OK":
+                            res_pub = verify_run_invariants(
+                                res_pub,
+                                n,
+                                delta,
+                                prev_w_hat=prev_w_by_method.get("RPW_ICML_PubRepo"),
+                                ref_w_hat=pruned_ref_w,
+                            )
+                            if res_pub["status"] == "OK":
+                                prev_w_by_method["RPW_ICML_PubRepo"] = res_pub["w_hat"]
+                            else:
                                 pub_broken = True
                         results.append(res_pub)
 
@@ -750,6 +892,8 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                                 "wall_s": 0.0,
                                 "java_s": float("nan"),
                                 "guesses": -1,
+                                "bigint_guesses": 0,
+                                "pruned_pct": 0.0,
                                 "gt_iters": -1,
                                 "ap_len": -1,
                                 "jvm_mb": float("nan"),
@@ -760,7 +904,16 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                                 n, X_arr, Y_arr, C_np, delta=delta, p=p,
                                 MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod
                             )
-                            if res_lmr["status"] != "OK":
+                            res_lmr = verify_run_invariants(
+                                res_lmr,
+                                n,
+                                delta,
+                                prev_w_hat=prev_w_by_method.get("RPW_LMR"),
+                                ref_w_hat=pruned_ref_w,
+                            )
+                            if res_lmr["status"] == "OK":
+                                prev_w_by_method["RPW_LMR"] = res_lmr["w_hat"]
+                            else:
                                 lmr_broken_n.add(n)
                         results.append(res_lmr)
 
@@ -779,6 +932,8 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                             "wall_s": round(r["wall_s"], 4),
                             "java_s": round(r["java_s"], 4) if not math.isnan(r["java_s"]) else "nan",
                             "guesses": r["guesses"],
+                            "bigint_guesses": r["bigint_guesses"],
+                            "pruned_pct": round(r["pruned_pct"], 2),
                             "gt_iters": r["gt_iters"],
                             "ap_len": r["ap_len"],
                             "jvm_mb": round(r["jvm_mb"], 2) if not math.isnan(r["jvm_mb"]) else "nan",
@@ -790,9 +945,10 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                         w_str = f"{r['w_hat']:.4f}" if not math.isnan(r["w_hat"]) else "  nan  "
                         j_str = f"{r['java_s']:>8.3f}" if not math.isnan(r["java_s"]) else "     nan"
                         m_str = f"{r['jvm_mb']:>8.1f}" if not math.isnan(r["jvm_mb"]) else "     nan"
+                        bi_str = f"{r['bigint_guesses']}/{r['guesses']}" if r["guesses"] > 0 else "-"
                         print(
-                            f"{n:>5} {p:>2} {trial:>2} | {r['method']:<18} | {r['status']:<16} | "
-                            f"{w_str:>7} | {r['wall_s']:>8.3f} {j_str} {r['gt_iters']:>9d} {m_str}"
+                            f"{n:>5} {p:>2} {trial:>2} | {r['method']:<18} | {r['status']:<18} | "
+                            f"{w_str:>7} | {r['wall_s']:>8.3f} {j_str} {r['pruned_pct']:>5.1f}% {bi_str:>6} {m_str}"
                         )
         print()
 
