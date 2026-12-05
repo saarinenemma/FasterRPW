@@ -54,5 +54,5 @@ def ensure_jvm(heap: str | None = None) -> None:
 
 # Submodule exports MUST sit below helper definitions to avoid circular imports
 from . import solver, utils  # noqa: E402
-from .solver import RPW_ICML, RPW_LMR, find_intersection_point_p  # noqa: E402
+from .solver import RPW_ICML, RPW_Pruned, RPW_LMR, find_intersection_point_p  # noqa: E402
 from .utils import *  # noqa: F401, F403, E402

@@ -1,212 +1,273 @@
 package optimaltransport;
 
-import java.util.Arrays;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.Scanner;
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.lang.reflect.Array;
 
 public class Mapping {
-	private long startTime;
+        private long startTime;
 
-	/**
-	 * Computes an additive approximation of the optimal transport between two discrete probability distributions, A and B, 
-	 * using the Gabow-Tarjan transportation problem algorithm as a subroutine.
-	 * We say that the set A contains the 'demand' vertices and the set B contains the 'supply' vertices.
-	 * @param n : The number of supply and demand vertices, i.e., n = |A| = |B|.
-	 * @param supplies : The probability distribution associated with the supply locations. 
-	 * @param demands : The probability distribution associated with the supply locations. 
-	 * Requirements: Both supplies and demands must be size n and sum to 1.
-	 * @param C : An n x n cost matrix, where C[i][j] gives the cost of transporting 1 unit of mass from the ith demand vertex
-	 * to the jth supply vertex.
-	 * 
-	 * Computes a transport plan with additive error at most delta away from the optimal and stores the transport in the
-	 * 'flow' variable, which can be retieved afterwards using the 'getFlow()' method.
-	 */
-	public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p) {
-		startTime = System.currentTimeMillis();
-		
-		//Convert the inputs into an instance of the transportation problem with integer supplies, demands, and costs.
-		int[] scaledDemands = new int[n];
-		int[] scaledSupplies = new int[n];
-		long[][] scaledC = new long[n][n];
-		for (int i = 0; i < n; i++) {
-		    for (int j = 0; j < n; j++) {
-		        scaledC[i][j] = (long) Math.ceil(C[i][j] / s2);
-		    }
-			scaledDemands[i] = (int)(Math.ceil(demands[i] * s1));
-			scaledSupplies[i] = (int)(supplies[i] * s1);
-		}
-	
-		//Call the main Gabow-Tarjan algorithm routine to solve the scaled instance.
-		//Returns a maximum-size transport plan additive error at most sum(scaledSupplies).
-		GTTransport gt = new GTTransport(scaledC, scaledSupplies, scaledDemands, n, max_iters, s1, s2, p, check);
-		
-		//Record the efficiency-related results of the main routine
-		this.iterations = gt.getIterations();
-		this.APLengths = gt.APLengths();
-		this.mainRoutineTimeInSeconds = gt.timeTakenInSeconds();
-		this.timeTakenAugment = gt.timeTakenAugmentInSeconds();
-		this.APinfo = gt.getAPinfo();
-		this.totalScaledCapacity = gt.totalCapacity();
-		this.stopStep = gt.getStopStep();
-		this.oriDual = gt.getY();
-		this.defLog = new ArrayList<double[]>();
-		this.dualInfo = gt.getDualInfo();
+        // Safe ceiling for primitive 64-bit long edge weights so Dijkstra path sums
+        // never overflow Long.MAX_VALUE (~9.22e18).
+        private static final double LONG_EDGE_SAFE_LIMIT = 1.0e15;
 
-		//Convert scaled mass deficiency
-		ArrayList<int[]> temAllDef = gt.getDefInfo();
-		for(int[] tempScaledDef : temAllDef){
-			double[] tempDef = new double[2*n];
-			for(int i = 0; i < tempDef.length; i++){
-				tempDef[i] = tempScaledDef[i] / (s1);
-			}
-			defLog.add(tempDef);
-		}
+        public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p) {
+                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, Double.POSITIVE_INFINITY, true);
+        }
 
-		//Get the solution for the scaled instance.
-		int[][] scaledFlow = gt.getSolution();
-	
-		flow = new double[n][n];
-		
-		//Scale back flows and compute residual (leftover) supplies and demands.
-		double[] residualSupply = new double[n];
-		double[] residualDemand = new double[n];
+        public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p, double maxAllowedCost) {
+                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, maxAllowedCost, true);
+        }
 
-		for (int i = 0; i < n; i++) {
-			residualSupply[i] = supplies[i];
-			residualDemand[i] = demands[i];
-		}
+        public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p, double maxAllowedCost, boolean allowBigInt) {
+                startTime = System.currentTimeMillis();
 
-		for (int i = 0; i < n; i++) {
-			for (int j = 0; j < n; j++) {
-				flow[i][j] = scaledFlow[i + n][j] / (s1); 
-				residualSupply[j] -= flow[i][j];
-				residualDemand[i] -= flow[i][j];
-			}
-		}
-		
-		this.totalCost = 0;
-		this.totalPushedFlow = 0;
-		for (int i = 0; i < n; i++) {
-			for (int j = 0; j < n; j++) {
-				totalCost += flow[i][j] * C[i][j];
-				totalPushedFlow += flow[i][j];
-			}
-		}
-		
-		timeTaken = (System.currentTimeMillis() - startTime)/1000.;
-	}
-	
-	//A method that can be called to verify the contents of the produced flow to ensure it is feasible.
-	public void verifyFlow(double[] supplies, double[] demands, double[][] flow) {	
-		int n = supplies.length;
-		for (int i = 0; i < n; i++) {
-			double sumB = 0;//sum for flow outgoing from supply vertex i
-			double sumA = 0;//sum for flow incoming to demand vertex i
-			for (int j = 0; j < n; j++) {
-				sumB += flow[j][i];
-				sumA += flow[i][j];
-			}
-			double residualB = supplies[i] - sumB;
-			double residualA = demands[i] - sumA;
-			double threshold = 0.00001;
-			if (Math.abs(residualB) > threshold) {
-				System.err.println("Violation B: " + residualB + " at index " + i);
-			}
-			if (Math.abs(residualA) > threshold) {
-				System.err.println("Violation A: " + residualA + " at index " + i);
-			}
-		}
-	}
-	
-	private double mainRoutineTimeInSeconds;
-	
-	public double getMainRoutineTimeInSeconds() {
-		return mainRoutineTimeInSeconds;
-	}
+                int[] scaledDemands = new int[n];
+                int[] scaledSupplies = new int[n];
+                boolean[][] pruned = new boolean[n][n];
 
-	private double[][] flow;
-	private double totalCost;
-	private double totalPushedFlow;
-	private double timeTaken;
-	private double timeTakenAugment;
-	private int iterations;
-	private int APLengths;
-	private long[][] APinfo;
-	private int totalScaledCapacity;
-	private int[] stopStep;
-	private long[] oriDual;
-	private ArrayList<double[]> defLog;
-	private ArrayList<long[]> dualInfo;
-	private double alpha;
-	
+                double maxUnprunedRatio = 0.0;
+                long prunedEdgesCount = 0L;
 
-	public double[][] getFlow() {
-		return flow;
-	}
+                for (int i = 0; i < n; i++) {
+                        scaledDemands[i] = (int) (Math.ceil(demands[i] * s1));
+                        scaledSupplies[i] = (int) (supplies[i] * s1);
+                        for (int j = 0; j < n; j++) {
+                                if (C[i][j] > maxAllowedCost) {
+                                        pruned[i][j] = true;
+                                        prunedEdgesCount++;
+                                } else {
+                                        double ratio = C[i][j] / s2;
+                                        if (ratio > maxUnprunedRatio) {
+                                                maxUnprunedRatio = ratio;
+                                        }
+                                }
+                        }
+                }
 
+                this.prunedCount = prunedEdgesCount;
+                boolean needBigInt = allowBigInt && (maxUnprunedRatio > LONG_EDGE_SAFE_LIMIT || Double.isInfinite(maxUnprunedRatio));
+                this.usedBigInt = needBigInt;
 
-	public double getTotalCost() {
-		return totalCost;
-	}
+                int[][] scaledFlow;
+                this.defLog = new ArrayList<double[]>();
 
-	public double[] getDual(){
-		double[] dual = new double[oriDual.length];
-		for(int i = 0; i < oriDual.length; i++){
-			dual[i] = oriDual[i]/alpha;
-		}
-		return dual;
-	}
+                if (!needBigInt) {
+                        long[][] scaledC = new long[n][n];
+                        for (int i = 0; i < n; i++) {
+                                for (int j = 0; j < n; j++) {
+                                        if (!pruned[i][j]) {
+                                                scaledC[i][j] = (long) Math.ceil(C[i][j] / s2);
+                                        }
+                                }
+                        }
 
-	public double getAlpha(){
-		return alpha;
-	}
+                        GTTransport gt = new GTTransport(scaledC, pruned, scaledSupplies, scaledDemands, n, max_iters, s1, s2, p, check);
 
-	public double getTimeTaken() {
-		return timeTaken;
-	}
+                        this.iterations = gt.getIterations();
+                        this.APLengths = gt.APLengths();
+                        this.mainRoutineTimeInSeconds = gt.timeTakenInSeconds();
+                        this.timeTakenAugment = gt.timeTakenAugmentInSeconds();
+                        this.APinfo = gt.getAPinfo();
+                        this.totalScaledCapacity = gt.totalCapacity();
+                        this.stopStep = gt.getStopStep();
+                        this.oriDual = gt.getY();
+                        this.dualInfo = gt.getDualInfo();
 
+                        ArrayList<int[]> temAllDef = gt.getDefInfo();
+                        for (int[] tempScaledDef : temAllDef) {
+                                double[] tempDef = new double[2 * n];
+                                for (int i = 0; i < tempDef.length; i++) {
+                                        tempDef[i] = tempScaledDef[i] / (s1);
+                                }
+                                defLog.add(tempDef);
+                        }
+                        scaledFlow = gt.getSolution();
+                        this.APinfoDouble = null;
+                } else {
+                        BigInteger[][] scaledCBig = new BigInteger[n][n];
+                        BigDecimal s2BD = BigDecimal.valueOf(s2);
+                        for (int i = 0; i < n; i++) {
+                                for (int j = 0; j < n; j++) {
+                                        if (!pruned[i][j]) {
+                                                BigDecimal cBD = BigDecimal.valueOf(C[i][j]);
+                                                scaledCBig[i][j] = cBD.divide(s2BD, 0, RoundingMode.CEILING).toBigInteger();
+                                        } else {
+                                                scaledCBig[i][j] = BigInteger.ZERO;
+                                        }
+                                }
+                        }
 
-	public int getIterations() {
-		return iterations;
-	}
-	
-	public double getTotalPushedFlow() {
-        return totalPushedFlow;
-    }
+                        GTTransportBigInt gtBig = new GTTransportBigInt(scaledCBig, pruned, scaledSupplies, scaledDemands, n, max_iters, s1, s2, p, check);
 
+                        this.iterations = gtBig.getIterations();
+                        this.APLengths = gtBig.APLengths();
+                        this.mainRoutineTimeInSeconds = gtBig.timeTakenInSeconds();
+                        this.timeTakenAugment = 0.0;
+                        this.APinfo = new long[0][0];
+                        this.APinfoDouble = gtBig.getAPinfoDouble(s2 / s1);
+                        this.totalScaledCapacity = gtBig.totalCapacity();
+                        this.stopStep = gtBig.getStopStep();
+                        this.oriDual = new long[0];
+                        this.dualInfo = new ArrayList<long[]>();
 
-	public int getAPLengths() {
-		return APLengths;
-	}
-	
-	public double getTimeTakenAugment() {
-		return timeTakenAugment;
-	}
+                        ArrayList<int[]> temAllDef = gtBig.getDefInfo();
+                        for (int[] tempScaledDef : temAllDef) {
+                                double[] tempDef = new double[2 * n];
+                                for (int i = 0; i < tempDef.length; i++) {
+                                        tempDef[i] = tempScaledDef[i] / (s1);
+                                }
+                                defLog.add(tempDef);
+                        }
+                        scaledFlow = gtBig.getSolution();
+                }
 
-	public long[][] getAPinfo() {
-		return APinfo;
-	}
+                flow = new double[n][n];
+                double[] residualSupply = new double[n];
+                double[] residualDemand = new double[n];
+                for (int i = 0; i < n; i++) {
+                        residualSupply[i] = supplies[i];
+                        residualDemand[i] = demands[i];
+                }
 
-	public double[][] getDefLog(){
-		double[][] res = new double[defLog.size()][defLog.get(0).length];
-		for(int i = 0; i < defLog.size(); i++){
-			res[i] = defLog.get(i);
-		}
-		return res;
-	}
+                for (int i = 0; i < n; i++) {
+                        for (int j = 0; j < n; j++) {
+                                flow[i][j] = scaledFlow[i + n][j] / (s1);
+                                residualSupply[j] -= flow[i][j];
+                                residualDemand[i] -= flow[i][j];
+                        }
+                }
 
-	public int getTotalScaledCapacity(){
-		return totalScaledCapacity;
-	}
+                this.totalCost = 0;
+                this.totalPushedFlow = 0;
+                for (int i = 0; i < n; i++) {
+                        for (int j = 0; j < n; j++) {
+                                totalCost += flow[i][j] * C[i][j];
+                                totalPushedFlow += flow[i][j];
+                        }
+                }
 
-	public long[] getDual(int idx){
-		return dualInfo.get(idx);
-	}
+                timeTaken = (System.currentTimeMillis() - startTime) / 1000.;
+        }
 
-	public int[] getStopStep(){
-		return stopStep;
-	}
+        public void verifyFlow(double[] supplies, double[] demands, double[][] flow) {
+                int n = supplies.length;
+                for (int i = 0; i < n; i++) {
+                        double sumB = 0;
+                        double sumA = 0;
+                        for (int j = 0; j < n; j++) {
+                                sumB += flow[j][i];
+                                sumA += flow[i][j];
+                        }
+                        double residualB = supplies[i] - sumB;
+                        double residualA = demands[i] - sumA;
+                        double threshold = 0.00001;
+                        if (Math.abs(residualB) > threshold) {
+                                System.err.println("Violation B: " + residualB + " at index " + i);
+                        }
+                        if (Math.abs(residualA) > threshold) {
+                                System.err.println("Violation A: " + residualA + " at index " + i);
+                        }
+                }
+        }
+
+        private double mainRoutineTimeInSeconds;
+        private double[][] flow;
+        private double totalCost;
+        private double totalPushedFlow;
+        private double timeTaken;
+        private double timeTakenAugment;
+        private int iterations;
+        private int APLengths;
+        private long[][] APinfo;
+        private double[][] APinfoDouble;
+        private boolean usedBigInt;
+        private long prunedCount;
+        private int totalScaledCapacity;
+        private int[] stopStep;
+        private long[] oriDual;
+        private ArrayList<double[]> defLog;
+        private ArrayList<long[]> dualInfo;
+        private double alpha;
+
+        public boolean isUsedBigInt() {
+                return usedBigInt;
+        }
+
+        public long getPrunedCount() {
+                return prunedCount;
+        }
+
+        public double[][] getAPinfoDouble() {
+                return APinfoDouble;
+        }
+
+        public double getMainRoutineTimeInSeconds() {
+                return mainRoutineTimeInSeconds;
+        }
+
+        public double[][] getFlow() {
+                return flow;
+        }
+
+        public double getTotalCost() {
+                return totalCost;
+        }
+
+        public double[] getDual() {
+                double[] dual = new double[oriDual.length];
+                for (int i = 0; i < oriDual.length; i++) {
+                        dual[i] = oriDual[i] / alpha;
+                }
+                return dual;
+        }
+
+        public double getAlpha() {
+                return alpha;
+        }
+
+        public double getTimeTaken() {
+                return timeTaken;
+        }
+
+        public int getIterations() {
+                return iterations;
+        }
+
+        public double getTotalPushedFlow() {
+                return totalPushedFlow;
+        }
+
+        public int getAPLengths() {
+                return APLengths;
+        }
+
+        public double getTimeTakenAugment() {
+                return timeTakenAugment;
+        }
+
+        public long[][] getAPinfo() {
+                return APinfo;
+        }
+
+        public double[][] getDefLog() {
+                double[][] res = new double[defLog.size()][defLog.get(0).length];
+                for (int i = 0; i < defLog.size(); i++) {
+                        res[i] = defLog.get(i);
+                }
+                return res;
+        }
+
+        public int getTotalScaledCapacity() {
+                return totalScaledCapacity;
+        }
+
+        public long[] getDual(int idx) {
+                return dualInfo.get(idx);
+        }
+
+        public int[] getStopStep() {
+                return stopStep;
+        }
 }
