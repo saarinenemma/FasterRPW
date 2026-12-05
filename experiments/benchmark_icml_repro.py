@@ -932,7 +932,7 @@ def run_benchmark_suite(args):
 
     faster_rpw.ensure_jvm(args.heap)
 
-    from optimaltransport import Mapping as MappingCls
+    MappingCls = jpype.JClass("optimaltransport.Mapping")
     from java.lang import Runtime as JavaRuntimeCls # type: ignore[import-not-found]
 
     os.makedirs("results", exist_ok=True)

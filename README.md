@@ -1,208 +1,167 @@
-# Faster $(p, k)$-Robust Partial Wasserstein (`FasterRPWExpanded`)
+# FasterRPWExpanded
 
-Reproducible experimental benchmark suite and 64-bit patched implementation for computing the $(p, k)$**-Robust Partial Wasserstein (**$(p, k)$**-RPW)** distance via capacity-scaled Gabow–Tarjan min-cost flow.
+A 64-bit scalable solver and reproducible benchmarking suite for **(p, k)-Relative Partial Wasserstein (RPW)** distance computation, built on a Java/JPype combinatorial min-cost flow backend.
 
-This repository provides:
+---
 
-1. **Patched 64-bit Solver (`RPW_ICML_Fixed`)**: Resolves 32-bit integer overflow bottlenecks in the original ICML 2025 reference implementation while preserving exact theoretical parameters ($s_1 = \frac{2pn}{\delta}$, $s_2 = \frac{g^p \delta}{2p}$, $\text{max\_iters} = \lceil 8p/\delta^2 \rceil$).
+## Overview & Key Features
 
-2. **Modular Reproducibility Suite (`benchmark_icml_repro.py`)**: Compares `RPW_ICML_Fixed`, the untouched ICML 2025 publication snapshot (`RPW_ICML_PubRepo`), Raghvendra et al. (2024) (`RPW_LMR`), fixed-$\alpha$ partial Wasserstein (`Approx_FixedAlpha_PW`), and an exact HiGHS linear programming oracle (`Exact_RPW_LP`).
+* **Installable Python Package (`src/faster_rpw/`):** Clean `src/` layout installable via `pip install -e .` with `optimaltransport.jar` bundled directly inside the package—no hardcoded working-directory paths or manual `sys.path` modifications required.
+* **Automatic JVM & Classpath Bootstrap:** `faster_rpw.ensure_jvm()` automatically locates `JAVA_HOME` or standard JDK installations (`jvm.dll` / `libjvm.so` / `libjli.dylib`), starts the JVM with configurable heap memory (`--heap` or `JVM_HEAP`), and registers the bundled JAR.
+* **64-Bit Overflow Protection (`INT64_SAFE_MAX`):** Guards Java cost-scaling arithmetic against 64-bit signed integer overflow when the exponent $p$ is large or pairwise distances approach machine precision limits—eliminating the silent 32-bit integer wrap-around present in legacy implementations at $p \ge 7$.
+* **Modular Benchmark & Scaling Suites (`experiments/`):**
+  * **ICML Reproduction & Extended Suites (`benchmark_icml_repro.py`):** Evaluates `RPW_ICML` (fixed 64-bit), `RPW_LMR`, `ApproxFixedAlphaPW`, and the unmodified ICML 2025 baseline across exact-oracle, half-space, uniform, adversarial, and 2D MNIST point clouds (`SuiteE_MNIST`).
+  * **Exponent Scaling Limit (`exp_p_scaling_limit.py`):** Benchmarks runtime, Gabow–Tarjan iterations, JVM memory, and numerical accuracy across increasing powers $p \in [2, \dots, 10]$.
+  * **Dimension Concentration Scaling (`exp_dimension_scaling.py`):** Evaluates solver scaling as ambient dimension $d$ grows.
+* **Automated Figure & Table Generation (`plot_p_scaling_limit.py`):** Parses standardized experiment CSVs to produce publication-ready `.png`/`.pdf` figures in `results/figures/` alongside Markdown and LaTeX (`booktabs`) summary tables in `results/`.
+* **Overnight Batch Runner (`run_overnight.sh`):** Sequential execution script featuring fail-fast preflight canary checks, unbuffered timestamped logging (`results/logs/`), and per-experiment failure isolation.
+* **Immutable Publication Baseline Safeguard:** `ensure_pub_snapshot()` automatically provisions and verifies an isolated Git worktree (`../FasterRPW-pub`) locked to tag `v1.0-icml2025-pub` (`aa7947f`) before running baseline comparisons.
 
-3. **Exponential** $p$**-Scaling Breakdown Benchmark (`exp_p_scaling_limit.py`)**: Isolates the theoretical linear-in-$p$ vs. exponential-in-$p$ ($\mathcal{O}((2/\delta)^p)$) runtime and memory breakdown boundaries.
+---
 
-4. **Automated Visualization & Table Generator (`plot_benchmark_repro.py`)**: Produces 300 DPI PNG/PDF figures and publication-ready Markdown/LaTeX (`booktabs`) tables directly from CSV logs.
+## Repository Structure
 
-## 1. Repository Structure
-
-```
+```text
 FasterRPWExpanded/
-├── optimaltransport.jar        # Patched 64-bit Java Gabow-Tarjan min-cost flow engine
-├── RPW.py                      # Core Python wrapper & continuous intersection root-finder
-├── benchmark_icml_repro.py     # Main modular benchmark suite (Oracle, HalfSpace, Uniform, Adversarial)
-├── exp_p_scaling_limit.py      # Hard breakdown threshold sweep across Wasserstein orders p = 2..10
-├── plot_benchmark_repro.py     # Automated figure (PNG/PDF) and LaTeX/Markdown table generator
-├── results/                    # Auto-created directory for timestamped CSV logs
-│   └── figures/                # Auto-created directory for generated plots and tables
-└── README.md                   # This documentation
-
+├── pyproject.toml                   # Package metadata, dependencies, and JAR packaging
+├── README.md
+├── src/
+│   └── faster_rpw/
+│       ├── __init__.py              # Public API, get_jar_path(), and ensure_jvm()
+│       ├── solver.py                # RPW_ICML, RPW_LMR, find_intersection_point_p
+│       ├── utils.py                 # Euclidean distance & cost matrix helpers
+│       └── optimaltransport.jar     # Bundled 64-bit Java combinatorial flow solver
+├── experiments/
+│   ├── benchmark_icml_repro.py      # Multi-suite benchmark runner (Oracle, HalfSpace, Uniform, Adversarial, MNIST)
+│   ├── exp_p_scaling_limit.py       # High-p numerical stability & overflow boundary experiment
+│   ├── exp_dimension_scaling.py     # Ambient dimension scaling experiment
+│   ├── plot_p_scaling_limit.py      # Automated wallclock plots & Markdown/LaTeX tables for p-scaling
+│   ├── plot_benchmark_repro.py      # Figure generator for benchmark_icml_repro outputs
+│   ├── run_overnight.sh             # Sequential overnight experiment queue with canary checks
+│   └── runner.py                    # Legacy single-run helper
+├── results/                         # Local CSV outputs, tables, logs/, and figures/ (git-ignored)
+└── data/                            # Cached datasets such as MNIST (git-ignored)
 ```
 
-## 2. Reproducing the Original ICML 2025 Publication Snapshot (`v1.0-icml2025-pub`)
+---
 
-To guarantee permanent, tamper-proof reproducibility even after development branches are merged into `main`, the exact May 29, 2025 publication state is preserved under the immutable annotated Git tag **`v1.0-icml2025-pub`**.
-
-To check out the untouched publication snapshot into the sibling `../FasterRPW-pub` directory expected by `benchmark_icml_repro.py` (without re-cloning the repository), run:
-
-```bash
-git fetch --tags
-git worktree add ../FasterRPW-pub v1.0-icml2025-pub
-```
-
-* **Verifying the exact diff** between the original ICML 2025 snapshot and the current patched codebase:
-  ```bash
-  git diff v1.0-icml2025-pub..HEAD
-  ```
-* **If `../FasterRPW-pub` is omitted**, `benchmark_icml_repro.py` automatically logs `RPW_ICML_PubRepo` as `MISSING_DIR` and executes all remaining solvers without interruption.
-
-## 3. Environment Setup
+## Installation
 
 ### Prerequisites
+* **Python:** `>= 3.9` (tested through Python 3.14)
+* **Java Development Kit (JDK):** JDK 17+ or JDK 24 (`JAVA_HOME` recommended; standard system JDK paths are also auto-detected)
 
-* **Python 3.10+** (64-bit)
-
-* **Java JDK 17 or 21** (64-bit, required so `-Xmx12g` heap allocation works and `jvm.dll` / `libjvm.so` matches 64-bit Python)
-
-### Step 1: Install Python Dependencies
-
-```bash
-python -m pip install numpy scipy jpype1 pandas matplotlib
-```
-
-### Step 2: Verify Java & `JAVA_HOME`
-
-Ensure `java -version` reports a **64-Bit Server VM**. If JPype raises `JVMNotFoundException`, export `JAVA_HOME` to your JDK root:
-
-* **Windows (Git Bash):**
-
-  ```bash
-  export JAVA_HOME="/c/Program Files/Microsoft/jdk-21.0.5.11-hotspot"
-  ```
-
-* **Linux / macOS:**
-
-  ```bash
-  export JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java))))
-  ```
-
-## 4. Running Experiments
-
-All scripts automatically create `results/` and flush every trial row immediately to disk so partial progress is never lost on long sweeps.
-
-### A. Main Modular Benchmark (`benchmark_icml_repro.py`)
-
-Run **all suites** (Oracle + HalfSpace + Uniform + Adversarial):
+### Editable Install
+From the repository root:
 
 ```bash
-python -u benchmark_icml_repro.py
+pip install -e .
 ```
 
-Run **individual suites** (or any combination) using `--suite` (`-s`):
+To include Matplotlib for automated plot generation:
 
 ```bash
-# 1. Exactness & additive delta-slack audit vs. HiGHS LP oracle (n = 80, p in {2,3,4})
-python -u benchmark_icml_repro.py --suite oracle
-
-# 2. HalfSpace_2D scaling sweep across n, p, and delta
-python -u benchmark_icml_repro.py --suite half_space
-
-# 3. Uniform_2D unit-square scaling sweep across n, p, and delta
-python -u benchmark_icml_repro.py --suite uniform
-
-# 4. Adversarial worst-case stress tests (large w*, tiny w*, lattice ties, steep k)
-python -u benchmark_icml_repro.py --suite adversarial
-
-# 5. Run multiple specific suites together
-python -u benchmark_icml_repro.py --suite uniform adversarial
+pip install -e ".[plots]"
 ```
 
-#### Available CLI Options for `benchmark_icml_repro.py`
-
-| Flag | Default | Description | 
-| ----- | ----- | ----- | 
-| `--suite`, `-s` | *(all suites)* | One or more suites: `oracle` (`SuiteA_ExactOracle`), `half_space` (`SuiteB1_HalfSpace`), `uniform` (`SuiteB2_Uniform`), `adversarial` (`SuiteD_Adversarial`). | 
-| `--heap` | `-Xmx12g` | JVM maximum heap size passed to JPype (also reads `$JVM_HEAP`). | 
-| `--pub-dir` | `../FasterRPW-pub` | Directory of the untouched ICML 2025 snapshot repo (also reads `$PUB_DIR`). | 
-| `--pub-timeout` | `60.0` | Per-trial wall-clock timeout (seconds) for `RPW_ICML_PubRepo` subprocesses. | 
-| `--out` | `results/benchmark_icml_repro_<suite>_<ts>.csv` | Custom output CSV path. | 
-| `--list-suites` | — | Print all available suites, config counts, and aliases, then exit. | 
-
-### B. Exponential $p$-Scaling Breakdown Sweep (`exp_p_scaling_limit.py`)
-
-Tests $p \in \{2, \dots, 10\}$ at $\delta = 0.10$ across $n \in \{500, 1000, 2000\}$ in isolated subprocesses with a strict per-trial timeout (`300s` default):
+### Verify Installation
+Run a quick check from any directory to verify package imports, bundled JAR discovery, and both solvers:
 
 ```bash
-JVM_HEAP=-Xmx12g TIMEOUT_SEC=300 python -u exp_p_scaling_limit.py
+python -c "
+import numpy as np, faster_rpw
+faster_rpw.ensure_jvm('-Xmx4g')
+rng = np.random.default_rng(42)
+A = rng.uniform(0.0, 0.5, size=(20, 2))
+B = rng.uniform(0.5, 1.0, size=(20, 2))
+C = faster_rpw.compute_euclidean_distances(A, B, p=2)
+w = np.full(20, 1.0 / 20)
+print('RPW_ICML:', faster_rpw.RPW_ICML(20, w, w, C, delta=0.1, k=1.0, p=2))
+print('RPW_LMR :', faster_rpw.RPW_LMR(20, w, w, C, delta=0.1, k=1.0, p=2))
+"
 ```
 
-* Once a solver fails all trials at order $p$ (e.g., `TIMEOUT(>300s)` or `OOM`), subsequent $p' > p$ for that $n$ are explicitly logged as `SKIP_MONOTONE(p=<k>:<reason>)` in the CSV for full transparency without wasting compute.
+---
 
-### C. Generating Publication Plots & Tables (`plot_benchmark_repro.py`)
-
-Generate 300 DPI PNG/PDF plots and Markdown/LaTeX tables from the latest CSV (or pass a specific CSV path):
-
-```bash
-python plot_benchmark_repro.py
-# Or specify an exact CSV file:
-python plot_benchmark_repro.py results/benchmark_icml_repro_all_2026-12-04-17-27.csv
-```
-
-Outputs are written to `results/figures/`:
-
-* `fig1_appendixC_p_scaling.{png,pdf}` — Runtime & peak JVM heap vs. $p$ with annotated `OOM` thresholds.
-
-* `fig2_appendixC_delta_scaling.{png,pdf}` — Runtime & Gabow–Tarjan phase count vs. $\delta$.
-
-* `fig3_oracle_accuracy.{png,pdf}` — Approximation error $\vert{}\hat{w} - w^*\vert{}$ against the HiGHS LP oracle.
-
-* `tables_benchmark_repro.md` & `tables_benchmark_repro.tex` — Formatted summary tables (`mean ± std`).
-
-## 5. How to Modify and Extend Experiments
-
-`benchmark_icml_repro.py` is structured so you can add new distributions, parameter sweeps, or entire experiment suites without touching solver internals.
-
-### 1. Adding Parameter Configurations to an Existing Suite
-
-In `benchmark_icml_repro.py`, locate `get_suite_configs()` (Section 5). Each experiment row is an 11-element tuple:
+## Python API Quickstart
 
 ```python
-# (dataset, n, d, p, delta, k, trials, do_exact, do_pub, do_lmr, do_fa)
-("uniform", 3000, 2, 4, 0.10, 1.0, 2, False, False, True, True),
+import numpy as np
+import faster_rpw
+
+# Optional: set JVM heap size prior to first solver call (defaults to JVM_HEAP env var or -Xmx12g)
+faster_rpw.ensure_jvm("-Xmx12g")
+
+rng = np.random.default_rng(42)
+A = rng.uniform(0.0, 0.5, size=(100, 2))
+B = rng.uniform(0.5, 1.0, size=(100, 2))
+
+# Compute normalized p-th power Euclidean cost matrix
+C = faster_rpw.compute_euclidean_distances(A, B, p=2)
+weights = np.full(100, 1.0 / 100)
+
+# Solve (p, k)-RPW using the 64-bit overflow-safe ICML solver or LMR baseline
+w_icml, java_s_icml = faster_rpw.RPW_ICML(100, weights, weights, C, delta=0.1, k=1.0, p=2)
+w_lmr, java_s_lmr = faster_rpw.RPW_LMR(100, weights, weights, C, delta=0.1, k=1.0, p=2)
+
+print(f"RPW_ICML: w_hat={w_icml:.6f} (Java time: {java_s_icml:.4f}s)")
+print(f"RPW_LMR : w_hat={w_lmr:.6f} (Java time: {java_s_lmr:.4f}s)")
 ```
 
-* **`dataset`**: Name registered in `generate_dataset()` (e.g., `"half_space"`, `"uniform"`, `"normal"`, `"adv_far_clusters"`).
+---
 
-* **`n`, `d`, `p`, `delta`, `k`**: Sample size, ambient dimension, Wasserstein order, additive slack $\delta$, and RPW slope $k$.
+## Running Experiments
 
-* **`trials`**: Number of independent random seeds (`seed = 1000 * trial + n + 17 * p + int(100 * delta)`).
+### 1. Multi-Suite Benchmarks (`benchmark_icml_repro.py`)
+List all configured suites and aliases:
 
-* **`do_exact`**: Run `Exact_RPW_LP` (keep `False` for $n > 200$, as LP size is $n^2$).
+```bash
+python experiments/benchmark_icml_repro.py --list-suites
+```
 
-* **`do_pub`, `do_lmr`, `do_fa`**: Toggle `RPW_ICML_PubRepo`, `RPW_LMR`, and `Approx_FixedAlpha_PW` (`RPW_ICML_Fixed` always runs).
+Run one or more suites (note the `--heap=-Xmx12g` equals syntax for `argparse`):
 
-### 2. Adding a New Synthetic or Adversarial Dataset
+```bash
+# Run a single suite (e.g., mnist, adversarial, uniform, halfspace, oracle)
+python experiments/benchmark_icml_repro.py --suite mnist --heap=-Xmx12g
 
-1. Open `generate_dataset(n, d, mode=..., rng=...)` in Section 3 of `benchmark_icml_repro.py`.
+# Run multiple specific suites
+python experiments/benchmark_icml_repro.py --suite oracle halfspace uniform --heap=-Xmx12g
 
-2. Add a new `elif mode == "my_new_dataset":` branch returning `(A, B)` as `np.ndarray` shapes `(n, d)` supported on $[0, 1]^d$ (so cost matrix entries satisfy $C_{ij} \in [0, 1]$).
+# Run all suites (omit --suite)
+python experiments/benchmark_icml_repro.py --heap=-Xmx12g
+```
 
-3. Reference `"my_new_dataset"` in any tuple inside `get_suite_configs()`.
+### 2. Exponent ($p$) & Dimension ($d$) Scaling Experiments
+```bash
+JVM_HEAP=-Xmx12g python -u experiments/exp_p_scaling_limit.py
+JVM_HEAP=-Xmx12g python -u experiments/exp_dimension_scaling.py
+```
 
-### 3. Adding a Brand-New Modular Suite
+### 3. Automated Plots & Summary Tables (`plot_p_scaling_limit.py`)
+Generate wallclock comparison figures (`results/figures/*.png` and `*.pdf`) and Markdown/LaTeX summary tables (`results/*_table.md` and `*_table.tex`):
 
-1. Add a new key (e.g., `"SuiteE_HighDim": [ ... ]`) to the dictionary returned by `get_suite_configs()`.
+```bash
+# Auto-select the newest exp_p_scaling_limit_*.csv in results/
+python experiments/plot_p_scaling_limit.py
 
-2. Add `"SuiteE_HighDim"` to `ALL_SUITES` and add any convenient CLI shorthand to `SUITE_ALIASES` (Section 1):
+# Or specify an exact CSV file
+python experiments/plot_p_scaling_limit.py --input results/exp_p_scaling_limit_2026-12-04-21-19.csv
+```
 
-   ```python
-   SUITE_ALIASES["highdim"] = "SuiteE_HighDim"
-   ```
+### 4. Overnight Sequential Batch Runner (`run_overnight.sh`)
+Runs fail-fast canary checks first, then executes high-risk/new suites followed by long core sweeps with live timestamped logging to `results/logs/`:
 
-3. Run immediately via `python -u benchmark_icml_repro.py --suite highdim`.
+```bash
+JVM_HEAP=-Xmx12g bash experiments/run_overnight.sh
+```
 
-## 6. Numerical Limits & Telemetry Notes
+*(Tip on Windows: disable AC sleep before unattended overnight runs via `powercfg /change standby-timeout-ac 0`.)*
 
-* **Signed 64-bit `long` Scaling Guard (`INT64_SCALE_LIM`)**: In `Mapping.java`, edge costs are discretized as `(long)(C[i][j] / s2)`. Because $s_2 = \frac{(\delta/4)^p \delta}{2p}$, values of $p > 10$ at $\delta = 0.10$ push $1/s_2$ past `Long.MAX_VALUE` ($\approx 9.22 \times 10^{18}$). Both `benchmark_icml_repro.py` and `exp_p_scaling_limit.py` check `(max_c / s2) <= 9.0e18` prior to execution and record `INT64_SCALE_LIM` rather than allowing silent overflow.
+---
 
-* **Memory Metrics (`jvm_mb` vs. `rss_mb`)**:
+## Publication Baseline Isolation (`v1.0-icml2025-pub`)
 
-  * `jvm_mb` measures peak Java heap delta around each solver invocation (`Runtime.totalMemory() - Runtime.freeMemory()`).
-
-  * `rss_mb` measures peak OS process resident set size (via `resource.getrusage` on Linux/macOS and `ctypes` `GetProcessMemoryInfo` on Windows).
-
-* **Viewing Output Files Locally**:
-
-  * **Windows:** `explorer.exe results\figures`
-
-  * **macOS:** `open results/figures`
-
-  * **Linux:** `xdg-open results/figures`
+To guarantee exact reproducibility against the original ICML 2025 implementation without risking code drift:
+* Commit `aa7947f` is tagged as `v1.0-icml2025-pub`.
+* Running `benchmark_icml_repro.py` automatically checks out that tag into a sibling read-only worktree (`../FasterRPW-pub`) via `ensure_pub_snapshot()` and executes the unmodified baseline solver in an isolated subprocess.
