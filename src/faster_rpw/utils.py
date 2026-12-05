@@ -2,6 +2,7 @@ import numpy as np
 import math
 from math import sqrt
 
+
 def compute_euclidean_distance(coords1, coords2):
     """
     Compute the Euclidean distance between two lists of coordinates.

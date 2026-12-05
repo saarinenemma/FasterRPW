@@ -2,3 +2,8 @@ __pycache__/
 *.py[cod]
 data/
 results/*.csv
+
+# Packaging artifacts
+*.egg-info/
+build/
+dist/

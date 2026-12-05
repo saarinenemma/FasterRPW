@@ -2,15 +2,13 @@ import math
 import numpy as np
 import jpype
 import jpype.imports
+from jpype import JArray, JDouble
+from . import ensure_jvm
 from jpype.types import *
 from jpype import JArray, JDouble, JInt
 from scipy.optimize import brentq
 
-if not jpype.isJVMStarted():
-    print(jpype.getDefaultJVMPath())
-    jpype.startJVM("-Xmx4g", classpath=['./optimaltransport.jar'])
 
-from optimaltransport import Mapping
 
 
 def _to_java_2d_double(C):
@@ -23,6 +21,8 @@ def _to_java_2d_double(C):
 
 
 def RPW_LMR(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2):
+    ensure_jvm()
+    Mapping = jpype.JClass("optimaltransport.Mapping")
     new_delta = math.pow(delta / 2, p)
 
     nz = batch_size
@@ -72,6 +72,8 @@ def RPW_ICML(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2):
     Exact implementation of the (p, k)-RPW additive approximation algorithm
     from Section 4.2 of Lahn, Raghvendra, Saarinen, & Shirzadian (ICML 2025).
     """
+    ensure_jvm()
+    Mapping = jpype.JClass("optimaltransport.Mapping")
     nz = batch_size
     s1 = (2.0 * p * nz) / delta
     max_iters = int(math.ceil((8.0 * p) / (delta ** 2)))

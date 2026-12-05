@@ -73,7 +73,7 @@ def ensure_pub_snapshot(pub_repo_dir, tag=PUB_TAG, expected_sha=PUB_COMMIT_SHA):
     Guarantees that `pub_repo_dir` exists and is checked out at the exact immutable
     publication snapshot (`v1.0-icml2025-pub` / `aa7947f`).
     """
-    repo_root = os.path.dirname(os.path.abspath(__file__))
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     abs_pub_dir = os.path.abspath(pub_repo_dir)
 
     if not os.path.exists(abs_pub_dir):
@@ -455,13 +455,14 @@ print(json.dumps({{
 def main():
     args = parse_args()
     args.pub_dir = ensure_pub_snapshot(args.pub_dir)
+    
+    import faster_rpw
+    from faster_rpw import solver as RPWMod
 
-    if not jpype.isJVMStarted():
-        jpype.startJVM(args.heap, classpath=["./optimaltransport.jar"])
+    faster_rpw.ensure_jvm(args.heap)
 
     from optimaltransport import Mapping as MappingCls
-    from java.lang import Runtime as JavaRuntimeCls
-    import RPW as RPWMod
+    from java.lang import Runtime as JavaRuntimeCls # type: ignore[import-not-found]
 
     os.makedirs("results", exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d-%H-%M")
