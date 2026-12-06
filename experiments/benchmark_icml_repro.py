@@ -146,6 +146,11 @@ def resolve_selected_suites(raw_suites):
         return list(ALL_SUITES)
     selected = []
     for name in raw_suites:
+        if name.strip().lower() == "all":
+            for s in ALL_SUITES:
+                if s not in selected:
+                    selected.append(s)
+            continue
         canonical = SUITE_ALIASES.get(name.strip().lower())
         if canonical is None:
             valid_list = ", ".join(ALL_SUITES)
@@ -827,6 +832,9 @@ def get_suite_configs(skip_n5000=False):
     }
 
 
+SUITES = get_suite_configs(skip_n5000=False)
+
+
 def run_benchmark_suite(args):
     if args.list_suites:
         print("Available ICML 2025 reproduction suites:")
@@ -836,7 +844,7 @@ def run_benchmark_suite(args):
         return
 
     selected_suites = resolve_selected_suites(args.suite)
-    suite_map = get_suite_configs(args.skip_n5000)
+    suite_map = {k: ([c for c in v if c[1] != 5000] if args.skip_n5000 else list(v)) for k, v in SUITES.items()}
 
     any_pub_enabled = any(cfg[8] for s in selected_suites for cfg in suite_map[s])
     if any_pub_enabled:

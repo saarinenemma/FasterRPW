@@ -62,6 +62,10 @@ SUITE_ALIASES = {
     "suite_adversarial": "Suite_Adversarial",
     "mnist": "Suite_MNIST",
     "suite_mnist": "Suite_MNIST",
+    "largen": "Suite_LargeN_10K",
+    "10k": "Suite_LargeN_10K",
+    "n10k": "Suite_LargeN_10K",
+    "suite_largen_10k": "Suite_LargeN_10K",
 }
 
 ALL_SUITES = [
@@ -69,6 +73,7 @@ ALL_SUITES = [
     "Suite_Normal2D",
     "Suite_Adversarial",
     "Suite_MNIST",
+    "Suite_LargeN_10K",
 ]
 
 _MNIST_CACHE = None
@@ -129,6 +134,11 @@ def resolve_selected_suites(raw_suites):
         return list(ALL_SUITES)
     selected = []
     for name in raw_suites:
+        if name.strip().lower() == "all":
+            for s in ALL_SUITES:
+                if s not in selected:
+                    selected.append(s)
+            continue
         canonical = SUITE_ALIASES.get(name.strip().lower())
         if canonical is None:
             valid_list = ", ".join(ALL_SUITES)
@@ -288,7 +298,19 @@ def get_suite_configs():
             ("mnist_diff",   1200, 2, 3, 0.10, 1.0, 2, False, True,  True, True),
             ("mnist_diff",   1200, 2, 4, 0.10, 1.0, 2, False, False, True, True),
         ],
+        "Suite_LargeN_10K": [
+            # (mode, n, d, p, delta, k, trials, do_exact, do_pub, do_lmr, do_fa)
+            ("uniform",  5000, 2, 1, 0.10, 1.0, 2, False, False, True, True),
+            ("uniform",  5000, 2, 2, 0.10, 1.0, 2, False, False, True, True),
+            ("normal",   5000, 2, 2, 0.10, 1.0, 2, False, False, True, True),
+            ("uniform", 10000, 2, 1, 0.10, 1.0, 1, False, False, True, True),
+            ("uniform", 10000, 2, 2, 0.10, 1.0, 1, False, False, True, True),
+            ("normal",  10000, 2, 2, 0.10, 1.0, 1, False, False, True, True),
+        ],
     }
+
+
+SUITES = get_suite_configs()
 
 
 def run_extended_suite(args):
@@ -300,7 +322,7 @@ def run_extended_suite(args):
         return
 
     selected_suites = resolve_selected_suites(args.suite)
-    suite_map = get_suite_configs()
+    suite_map = {k: list(v) for k, v in SUITES.items()}
 
     any_pub_enabled = any(cfg[8] for s in selected_suites for cfg in suite_map[s])
     if any_pub_enabled:
@@ -475,3 +497,5 @@ def run_extended_suite(args):
 
 if __name__ == "__main__":
     run_extended_suite(parse_args())
+
+run_extended_suites = run_extended_suite

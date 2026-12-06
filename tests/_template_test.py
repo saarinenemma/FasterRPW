@@ -1,0 +1,48 @@
+"""
+tests/_template_test.py
+Copy to tests/test_<feature>.py when adding a new unit, stress, or oracle audit test.
+Note: Leading underscore keeps pytest from collecting this template directly.
+
+Usage:
+  pytest -s tests/test_<feature>.py
+  python -u tests/test_<feature>.py
+"""
+
+import os
+import sys
+import math
+import numpy as np
+from scipy.spatial.distance import cdist
+from jpype import JArray, JDouble
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+import faster_rpw
+from faster_rpw import solver as RPWMod
+
+
+def test_solver_invariants(heap="-Xmx12g"):
+    faster_rpw.ensure_jvm(heap)
+    n, d, p, delta = 50, 2, 2, 0.05
+    rng = np.random.default_rng(12345)
+    A = rng.uniform(0.0, 1.0, size=(n, d))
+    B = rng.uniform(0.0, 1.0, size=(n, d))
+    C = np.power(cdist(A, B, metric="euclidean") / math.sqrt(d), p)
+
+    X = JArray(JDouble)([1.0 / n] * n)
+    Y = JArray(JDouble)([1.0 / n] * n)
+
+    w_fixed, _ = RPWMod.RPW_ICML(n, X, Y, C, delta=delta, p=p, enable_pruning=False)
+    w_pruned, _ = RPWMod.RPW_ICML(n, X, Y, C, delta=delta, p=p, enable_pruning=True)
+
+    assert 0.0 <= float(w_fixed) <= 1.0, f"Out of domain bounds: {w_fixed}"
+    assert abs(float(w_fixed) - float(w_pruned)) <= delta + 1.0 / n + 1e-6, (
+        f"Pruned vs Fixed drift exceeded tolerance: {w_pruned} vs {w_fixed}"
+    )
+
+
+if __name__ == "__main__":
+    test_solver_invariants()
+    print("[PASS] test_solver_invariants")

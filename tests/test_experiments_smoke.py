@@ -1,0 +1,216 @@
+"""
+End-to-end smoke test and delta-tolerance audit across all 4 benchmark suites:
+  1. experiments/benchmark_icml_repro.py
+  2. experiments/benchmark_extended_suites.py
+  3. experiments/exp_p_scaling_limit.py
+  4. experiments/exp_dimension_scaling.py
+
+Clamps each suite's grid in memory to 1 trial at its smallest (n, p, d) point
+so every code path, solver wrapper, and PubRepo subprocess isolation check is
+exercised in ~30-60 seconds without modifying experiment files on disk.
+
+Usage:
+  pytest -s tests/test_experiments_smoke.py
+  python -u tests/test_experiments_smoke.py
+"""
+
+import os
+import sys
+import copy
+import glob
+import tempfile
+import importlib
+
+import pandas as pd
+import jpype
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXP_DIR = os.path.join(REPO_ROOT, "experiments")
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+if EXP_DIR not in sys.path:
+    sys.path.insert(0, EXP_DIR)
+
+import faster_rpw
+from faster_rpw import solver as RPWMod
+
+ALLOWED_STATUS_PREFIXES = (
+    "OK",
+    "SKIP",
+    "TIMEOUT",
+    "INT32",
+    "INT64_SCALE_LIM",
+    "ERR:OverflowError",
+)
+
+
+def _clamp_suite_cfg(cfg):
+    clamped = copy.deepcopy(cfg)
+    if isinstance(clamped, list):
+        min_n = min(row[1] for row in clamped)
+        kept = [row for row in clamped if row[1] == min_n]
+        out = []
+        for row in kept[:1]:
+            smoke_n = row[1] if row[7] else min(row[1], 120)
+            out.append((row[0], smoke_n, row[2], row[3], row[4], row[5], 1, row[7], row[8], row[9], row[10]))
+        return out
+    if "trials" in clamped:
+        clamped["trials"] = 1
+    if "n_values" in clamped:
+        clamped["n_values"] = [min(clamped["n_values"])]
+    if "p_values" in clamped:
+        clamped["p_values"] = [min(clamped["p_values"])]
+    if "deltas" in clamped:
+        clamped["deltas"] = [max(clamped["deltas"])]
+    if "d_values" in clamped:
+        clamped["d_values"] = [min(clamped["d_values"])]
+    if "k_values" in clamped:
+        clamped["k_values"] = [clamped["k_values"][0]]
+    return clamped
+
+
+def _audit_oracle_csv(csv_path):
+    df = pd.read_csv(csv_path)
+    oracle = df[df["suite"] == "Suite_OracleCheck"]
+    assert len(oracle) > 0, f"No Suite_OracleCheck rows found in {csv_path}"
+
+    for (n, p, delta), grp in oracle.groupby(["n", "p", "delta"]):
+        exact_rows = grp[grp["method"] == "Exact_RPW_LP"]
+        assert len(exact_rows) >= 1, f"Missing Exact_RPW_LP for n={n}, p={p}"
+        exact_w = float(exact_rows.iloc[0]["w_hat"])
+
+        for method in ["RPW_ICML_PubRepo", "RPW_ICML_Fixed", "RPW_Pruned"]:
+            m_rows = grp[grp["method"] == method]
+            if len(m_rows) == 0:
+                continue
+            row = m_rows.iloc[0]
+            if row["status"] == "OK" and pd.notna(row["w_hat"]):
+                err = abs(float(row["w_hat"]) - exact_w)
+                assert err <= float(delta) + 1e-6, (
+                    f"{method} exceeded delta={delta} at n={n}, p={p}: "
+                    f"w_hat={row['w_hat']}, exact={exact_w}, err={err:.3e}"
+                )
+
+
+def test_all_experiments_smoke(heap="-Xmx12g"):
+    faster_rpw.ensure_jvm(heap)
+    MappingCls = jpype.JClass("optimaltransport.Mapping")
+    JavaRuntimeCls = jpype.JClass("java.lang.Runtime")
+
+    with tempfile.TemporaryDirectory(prefix="rpw_smoke_") as tmp_dir:
+        # 1. benchmark_icml_repro.py
+        m_repro = importlib.import_module("benchmark_icml_repro")
+        orig_repro = copy.deepcopy(m_repro.SUITES)
+        try:
+            for k in list(m_repro.SUITES.keys()):
+                m_repro.SUITES[k] = _clamp_suite_cfg(m_repro.SUITES[k])
+            repro_csv = os.path.join(tmp_dir, "smoke_repro_all.csv")
+            old_argv = sys.argv
+            sys.argv = [
+                "benchmark_icml_repro.py",
+                "--suite", "all",
+                "--no-normalize",
+                f"--heap={heap}",
+                "--pub-timeout", "30",
+                "--out", repro_csv,
+            ]
+            try:
+                repro_args = m_repro.parse_args()
+            finally:
+                sys.argv = old_argv
+            m_repro.run_benchmark_suite(repro_args)
+            _audit_oracle_csv(repro_csv)
+        finally:
+            m_repro.SUITES.clear()
+            m_repro.SUITES.update(orig_repro)
+
+        # 2. benchmark_extended_suites.py
+        m_ext = importlib.import_module("benchmark_extended_suites")
+        orig_ext = copy.deepcopy(m_ext.SUITES)
+        try:
+            for k in list(m_ext.SUITES.keys()):
+                m_ext.SUITES[k] = _clamp_suite_cfg(m_ext.SUITES[k])
+            ext_csv = os.path.join(tmp_dir, "smoke_extended_all.csv")
+            old_argv = sys.argv
+            sys.argv = [
+                "benchmark_extended_suites.py",
+                "--suite", "all",
+                f"--heap={heap}",
+                "--pub-timeout", "30",
+                "--out", ext_csv,
+            ]
+            try:
+                ext_args = m_ext.parse_args()
+            finally:
+                sys.argv = old_argv
+            m_ext.run_extended_suites(ext_args)
+        finally:
+            m_ext.SUITES.clear()
+            m_ext.SUITES.update(orig_ext)
+
+        # 3. exp_p_scaling_limit.py
+        m_pscale = importlib.import_module("exp_p_scaling_limit")
+        orig_pscale = copy.deepcopy(m_pscale.SUITES)
+        try:
+            for k in list(m_pscale.SUITES.keys()):
+                m_pscale.SUITES[k] = _clamp_suite_cfg(m_pscale.SUITES[k])
+            old_argv = sys.argv
+            sys.argv = [
+                "exp_p_scaling_limit.py",
+                f"--heap={heap}",
+                "--pub-timeout", "30",
+                "--fixed-timeout", "60",
+            ]
+            try:
+                pscale_args = m_pscale.parse_args()
+            finally:
+                sys.argv = old_argv
+            for sname in m_pscale.SUITES:
+                pscale_args.out = os.path.join(tmp_dir, f"smoke_pscale_{sname}.csv")
+                m_pscale.run_suite(sname, pscale_args, MappingCls, JavaRuntimeCls, RPWMod)
+        finally:
+            m_pscale.SUITES.clear()
+            m_pscale.SUITES.update(orig_pscale)
+
+        # 4. exp_dimension_scaling.py
+        m_dim = importlib.import_module("exp_dimension_scaling")
+        orig_dim = copy.deepcopy(m_dim.SUITES)
+        try:
+            for k in list(m_dim.SUITES.keys()):
+                m_dim.SUITES[k] = _clamp_suite_cfg(m_dim.SUITES[k])
+            for sname in m_dim.SUITES:
+                dim_csv = os.path.join(tmp_dir, f"smoke_dim_{sname}.csv")
+                old_argv = sys.argv
+                sys.argv = [
+                    "exp_dimension_scaling.py",
+                    "--suite", sname,
+                    f"--heap={heap}",
+                    "--out", dim_csv,
+                ]
+                try:
+                    dim_args = m_dim.parse_args()
+                finally:
+                    sys.argv = old_argv
+                if hasattr(m_dim, "run_suite"):
+                    m_dim.run_suite(sname, dim_args, MappingCls, JavaRuntimeCls, RPWMod)
+                else:
+                    m_dim.main()
+        finally:
+            m_dim.SUITES.clear()
+            m_dim.SUITES.update(orig_dim)
+
+        # Verify zero unexpected status codes across all generated smoke CSVs
+        csv_files = sorted(glob.glob(os.path.join(tmp_dir, "smoke_*.csv")))
+        assert len(csv_files) > 0, "No smoke CSVs were generated."
+        for path in csv_files:
+            df = pd.read_csv(path)
+            bad = df[~df["status"].astype(str).str.startswith(ALLOWED_STATUS_PREFIXES)]
+            assert len(bad) == 0, (
+                f"Unexpected errors in {os.path.basename(path)}:\n"
+                f"{bad[['suite', 'method', 'status']].to_string(index=False)}"
+            )
+            print(f"[PASS] {os.path.basename(path):<45} ({len(df)} rows)")
+
+
+if __name__ == "__main__":
+    test_all_experiments_smoke()

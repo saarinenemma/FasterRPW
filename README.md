@@ -30,6 +30,7 @@ A numerically exact, overflow-safe solver and reproducible benchmarking suite fo
 FasterRPWExpanded/
 ├── pyproject.toml                         # Package metadata, dependencies, and JAR packaging
 ├── README.md
+├── CONTRIBUTING.md                        # Architectural contracts, build rules, & contributor checklist
 ├── src/
 │   ├── optimaltransport/                  # Java Gabow-Tarjan min-cost flow source files
 │   │   ├── Mapping.java                   # Scaling controller, lossless pruning & long/BigInt dispatch
@@ -42,10 +43,14 @@ FasterRPWExpanded/
 │       ├── utils.py                       # Normalized Euclidean distance & cost matrix helpers
 │       └── optimaltransport.jar           # Compiled Java backend bundled in package
 ├── tests/
+│   ├── _template_test.py                  # Copy-paste boilerplate for new test_*.py suites
 │   ├── test_and_audit.py                  # Java signature audit & high-p (p=2..32) HiGHS LP oracle suite
-│   └── test_rpw_stress_and_falsification.py # >10^41 dynamic-range combinatorial oracle & falsification tests
+│   ├── test_rpw_stress_and_falsification.py # >10^41 dynamic-range combinatorial oracle & falsification tests
+│   └── test_experiments_smoke.py          # Cross-suite 1-trial smoke test & delta audit
 ├── experiments/
+│   ├── _template_experiment.py            # Copy-paste boilerplate for new exp_*.py suites
 │   ├── benchmark_icml_repro.py            # Multi-suite ICML reproduction runner
+│   ├── benchmark_extended_suites.py       # Extended distributions & MNIST suites
 │   ├── exp_p_scaling_limit.py             # Exponent (p=1..32) scaling & overflow boundary suites
 │   ├── exp_dimension_scaling.py           # Ambient vs. intrinsic dimension (d=2..256) & noise suites
 │   ├── plot_p_scaling_limit.py            # Wallclock plots & Markdown/LaTeX tables for p-scaling
@@ -84,6 +89,7 @@ Run the verification and stress/falsification test suites from the repository ro
 ```bash
 python tests/test_and_audit.py
 python tests/test_rpw_stress_and_falsification.py
+python -u tests/test_experiments_smoke.py
 ```
 
 *(Note: If you ever modify the Java sources in `src/optimaltransport/`, rebuild the bundled JAR via:)*
@@ -190,3 +196,11 @@ JVM_HEAP=-Xmx12g bash experiments/run_overnight.sh
 To guarantee exact reproducibility against the original ICML 2025 implementation without risking code drift:
 - Commit `aa7947f` is tagged as `v1.0-icml2025-pub`.
 - Running `benchmark_icml_repro.py` or `exp_p_scaling_limit.py` automatically checks out that tag into a sibling read-only worktree (`../FasterRPW-pub`) via `ensure_pub_snapshot()` and executes the unmodified baseline solver in an isolated subprocess.
+
+---
+
+## Contributing & Extending
+
+Before adding a new solver optimization, experiment suite, or verification test, read **[CONTRIBUTING.md](CONTRIBUTING.md)** for the repository contracts (`SUITES` registry, CLI flags, 19-column CSV schema, and `FasterRPW-pub` subprocess isolation):
+- **New Experiment Suite:** Copy [`experiments/_template_experiment.py`](experiments/_template_experiment.py) to `experiments/exp_<topic>.py`.
+- **New Test Suite:** Copy [`tests/_template_test.py`](tests/_template_test.py) to `tests/test_<feature>.py`.
