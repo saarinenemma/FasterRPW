@@ -1,31 +1,39 @@
 """
-benchmark_icml_repro.py
-Modular, reproducible benchmark suite comparing:
-  1. RPW_ICML_Fixed       : Patched 64-bit JAR + exact ICML 2025 Python wrapper
-  2. RPW_ICML_PubRepo     : Untouched May 29, 2025 publication snapshot in ../FasterRPW-pub
+experiments/benchmark_icml_repro.py
+
+Strict reproduction of the ICML 2025 Appendix C experiments (Lahn, Raghvendra,
+Saarinen, & Shirzadian, 2025) across all available solvers:
+  1. RPW_Pruned           : Lossless feasibility-pruned 64-bit / BigInteger solver
+  2. RPW_ICML_Fixed       : Unpruned 64-bit / BigInteger ICML 2025 solver (Section 4.2)
+  3. RPW_ICML_PubRepo     : Untouched May 29, 2025 publication snapshot in ../FasterRPW-pub
                             (auto-provisioned and verified at tag v1.0-icml2025-pub / aa7947f;
                              executed in an isolated subprocess to prevent JVM class collisions)
-  3. RPW_LMR              : Raghvendra et al. (2024) LMR-based RPW baseline
-  4. Approx_FixedAlpha_PW : Approximate fixed-alpha partial p-Wasserstein at alpha = 1 - w_hat
-  5. Exact_RPW_LP         : Exact (p, k)-RPW oracle via HiGHS linear programming (for n <= 200)
+  4. RPW_LMR              : Raghvendra et al. (2024) LMR-based RPW baseline
+  5. Approx_FixedAlpha_PW : Approximate fixed-alpha partial p-Wasserstein at alpha = 1 - w_hat
+  6. Exact_RPW_LP         : Exact (p, k)-RPW oracle via HiGHS linear programming (for n <= 150)
 
-Available Suites (pass one or more via --suite, or omit to run all):
-  - SuiteA_ExactOracle   (alias: oracle)      : Exactness & delta-slack verification vs. HiGHS LP
-  - SuiteB1_HalfSpace    (alias: half_space)  : Thorough sweep on HalfSpace_2D across n, p, delta
-  - SuiteB2_Uniform      (alias: uniform)     : Thorough sweep on Uniform_2D across n, p, delta
-  - SuiteD_Adversarial   (alias: adversarial) : Worst-case stress tests (large w*, tiny w*, ties, steep k)
-  - SuiteE_MNIST         (alias: mnist)       : Real-world 2D MNIST handwritten digit point clouds
+Paper Suites (Appendix C, HalfSpace [0, 0.5]x[0, 1] vs [0.5, 1]x[0, 1]):
+  - Suite_OracleCheck        (alias: oracle) : Exactness & delta-slack verification (n=100, p=2,3,4)
+  - Suite_Fig2_DependenceOnP (alias: fig2)   : Appendix C Fig. 2: n in {1000, 2000, 5000}, p in {2, 3, 4}, delta=0.1
+  - Suite_Fig3_DependenceOnD (alias: fig3)   : Appendix C Fig. 3: n=1000, p=3, delta in {0.10, 0.08, 0.06, 0.04}
+
+Normalization:
+  - Default (--no-normalize): Raw Euclidean ground distance ||a - b||_2^p, matching the
+    original ICML 2025 code (with 64-bit/BigInteger overflow protection).
+  - Optional (--normalize)  : Diameter-normalized (||a - b||_2 / sqrt(d))^p <= 1, matching
+    Section 1 theoretical diameter scaling.
 
 Examples:
-  python -u benchmark_icml_repro.py
-  python -u benchmark_icml_repro.py --suite oracle
-  python -u benchmark_icml_repro.py --suite uniform adversarial mnist --heap -Xmx12g
+  python -u experiments/benchmark_icml_repro.py
+  python -u experiments/benchmark_icml_repro.py --normalize
+  python -u experiments/benchmark_icml_repro.py --suite oracle fig3 --heap -Xmx12g
 """
+
+from __future__ import annotations
 
 import os
 import sys
 import csv
-import gzip
 import json
 import math
 import time
@@ -33,7 +41,6 @@ import ctypes
 import argparse
 import tempfile
 import subprocess
-import urllib.request
 from datetime import datetime
 
 try:
@@ -43,7 +50,6 @@ except ImportError:
 
 import numpy as np
 from scipy.spatial.distance import cdist
-from scipy.stats import truncnorm
 from scipy.optimize import linprog
 
 import jpype
@@ -59,39 +65,26 @@ PUB_TAG = "v1.0-icml2025-pub"
 PUB_COMMIT_SHA = "aa7947f"
 
 SUITE_ALIASES = {
-    "oracle": "SuiteA_ExactOracle",
-    "suitea": "SuiteA_ExactOracle",
-    "suitea_exactoracle": "SuiteA_ExactOracle",
-    "half_space": "SuiteB1_HalfSpace",
-    "halfspace": "SuiteB1_HalfSpace",
-    "suiteb1": "SuiteB1_HalfSpace",
-    "suiteb1_halfspace": "SuiteB1_HalfSpace",
-    "uniform": "SuiteB2_Uniform",
-    "suiteb2": "SuiteB2_Uniform",
-    "suiteb2_uniform": "SuiteB2_Uniform",
-    "adversarial": "SuiteD_Adversarial",
-    "adv": "SuiteD_Adversarial",
-    "suited": "SuiteD_Adversarial",
-    "suited_adversarial": "SuiteD_Adversarial",
-    "mnist": "SuiteE_MNIST",
-    "suitee": "SuiteE_MNIST",
-    "suitee_mnist": "SuiteE_MNIST",
+    "oracle": "Suite_OracleCheck",
+    "suite_oraclecheck": "Suite_OracleCheck",
+    "fig2": "Suite_Fig2_DependenceOnP",
+    "p": "Suite_Fig2_DependenceOnP",
+    "suite_fig2_dependenceonp": "Suite_Fig2_DependenceOnP",
+    "fig3": "Suite_Fig3_DependenceOnD",
+    "delta": "Suite_Fig3_DependenceOnD",
+    "suite_fig3_dependenceond": "Suite_Fig3_DependenceOnD",
 }
 
 ALL_SUITES = [
-    "SuiteA_ExactOracle",
-    "SuiteB1_HalfSpace",
-    "SuiteB2_Uniform",
-    "SuiteD_Adversarial",
-    "SuiteE_MNIST",
+    "Suite_OracleCheck",
+    "Suite_Fig2_DependenceOnP",
+    "Suite_Fig3_DependenceOnD",
 ]
-
-INT64_SAFE_MAX = 9.0e18
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Reproducible benchmark suite for (p, k)-RPW solvers.",
+        description="Strict ICML 2025 Appendix C benchmark reproduction across all solvers.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
@@ -100,9 +93,18 @@ def parse_args():
         nargs="*",
         default=None,
         help=(
-            "Suite(s) to execute: SuiteA_ExactOracle (oracle), SuiteB1_HalfSpace (half_space), "
-            "SuiteB2_Uniform (uniform), SuiteD_Adversarial (adversarial), SuiteE_MNIST (mnist). "
+            "Suite(s) to execute: Suite_OracleCheck (oracle), "
+            "Suite_Fig2_DependenceOnP (fig2), Suite_Fig3_DependenceOnD (fig3). "
             "Omit to run all."
+        ),
+    )
+    parser.add_argument(
+        "--normalize",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help=(
+            "Divide Euclidean ground distances by sqrt(d) so diam(A U B) <= 1 "
+            "(default: False, matching raw Euclidean ||a - b||_2^p in ICML Appendix C)."
         ),
     )
     parser.add_argument(
@@ -118,8 +120,13 @@ def parse_args():
     parser.add_argument(
         "--pub-timeout",
         type=float,
-        default=float(os.environ.get("PUB_TIMEOUT", "60.0")),
-        help="Per-trial timeout in seconds for RPW_ICML_PubRepo (default: 60.0).",
+        default=float(os.environ.get("PUB_TIMEOUT", "120.0")),
+        help="Per-trial timeout in seconds for RPW_ICML_PubRepo (default: 120.0).",
+    )
+    parser.add_argument(
+        "--skip-n5000",
+        action="store_true",
+        help="Skip n=5000 configs in Fig. 2 for a fast smoke run.",
     )
     parser.add_argument(
         "--out",
@@ -152,23 +159,14 @@ def ensure_pub_snapshot(pub_repo_dir, tag=PUB_TAG, expected_sha=PUB_COMMIT_SHA):
     """
     Guarantees that `pub_repo_dir` exists and is checked out at the exact immutable
     publication snapshot (`v1.0-icml2025-pub` / `aa7947f`).
-    If `pub_repo_dir` is missing, automatically creates a detached git worktree at `tag`.
     """
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     abs_pub_dir = os.path.abspath(pub_repo_dir)
 
     if not os.path.exists(abs_pub_dir):
         print(f"[PubRepo] '{pub_repo_dir}' not found. Auto-creating git worktree at {tag} ({expected_sha})...")
-        subprocess.run(
-            ["git", "-C", repo_root, "fetch", "--tags", "--quiet"],
-            check=False,
-            capture_output=True,
-        )
-        subprocess.run(
-            ["git", "-C", repo_root, "worktree", "prune"],
-            check=False,
-            capture_output=True,
-        )
+        subprocess.run(["git", "-C", repo_root, "fetch", "--tags", "--quiet"], check=False, capture_output=True)
+        subprocess.run(["git", "-C", repo_root, "worktree", "prune"], check=False, capture_output=True)
         res = subprocess.run(
             ["git", "-C", repo_root, "worktree", "add", abs_pub_dir, tag],
             capture_output=True,
@@ -185,16 +183,12 @@ def ensure_pub_snapshot(pub_repo_dir, tag=PUB_TAG, expected_sha=PUB_COMMIT_SHA):
         text=True,
     )
     if sha_proc.returncode != 0:
-        raise RuntimeError(
-            f"'{abs_pub_dir}' is not a valid git repository/worktree. "
-            f"Remove it and re-run to auto-create from '{tag}', or pass --pub-dir."
-        )
+        raise RuntimeError(f"'{abs_pub_dir}' is not a valid git repository/worktree.")
 
     actual_sha = sha_proc.stdout.strip()
     if not actual_sha.startswith(expected_sha):
         raise RuntimeError(
-            f"Publication baseline mismatch in '{abs_pub_dir}': found commit '{actual_sha}', "
-            f"expected '{expected_sha}' ({tag}). Run: git -C \"{abs_pub_dir}\" checkout {tag}"
+            f"Publication baseline mismatch in '{abs_pub_dir}': found '{actual_sha}', expected '{expected_sha}' ({tag})."
         )
 
     dirty_proc = subprocess.run(
@@ -212,11 +206,10 @@ def ensure_pub_snapshot(pub_repo_dir, tag=PUB_TAG, expected_sha=PUB_COMMIT_SHA):
 
 
 # ==============================================================================
-# 2. CROSS-PLATFORM MEMORY & TELEMETRY HELPERS
+# 2. TELEMETRY HELPERS
 # ==============================================================================
 
 def get_python_rss_mb():
-    """Current peak process RSS in MB (Linux/macOS via resource; Windows via ctypes psapi)."""
     if resource is not None:
         try:
             rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -249,177 +242,63 @@ def get_python_rss_mb():
 
 
 def get_jvm_used_mb(java_runtime_cls):
-    """Current JVM used heap memory in MB after GC."""
     rt = java_runtime_cls.getRuntime()
     rt.gc()
     return (rt.totalMemory() - rt.freeMemory()) / (1024.0 * 1024.0)
 
 
 # ==============================================================================
-# 3. STANDARD, ADVERSARIAL & REAL-WORLD (MNIST) DATA GENERATORS
+# 3. ICML APPENDIX C HALF-SPACE DATA GENERATOR & COST MATRIX
 # ==============================================================================
 
-_MNIST_CACHE = None
-
-
-def load_mnist_images_cached(cache_path="data/mnist_test.npz"):
-    """Downloads and caches the 10,000 MNIST test images (28x28) as a lightweight .npz."""
-    global _MNIST_CACHE
-    if _MNIST_CACHE is not None:
-        return _MNIST_CACHE
-
-    if os.path.exists(cache_path):
-        data = np.load(cache_path)
-        _MNIST_CACHE = (data["images"], data["labels"])
-        return _MNIST_CACHE
-
-    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
-    base_url = "https://storage.googleapis.com/cvdf-datasets/mnist/"
-    files = {
-        "images": "t10k-images-idx3-ubyte.gz",
-        "labels": "t10k-labels-idx1-ubyte.gz",
-    }
-    raw = {}
-    for key, fname in files.items():
-        with urllib.request.urlopen(base_url + fname, timeout=30) as resp:
-            raw[key] = gzip.decompress(resp.read())
-
-    images = np.frombuffer(raw["images"], dtype=np.uint8, offset=16).reshape(-1, 28, 28)
-    labels = np.frombuffer(raw["labels"], dtype=np.uint8, offset=8)
-    np.savez_compressed(cache_path, images=images, labels=labels)
-    _MNIST_CACHE = (images, labels)
-    return _MNIST_CACHE
-
-
-def sample_mnist_digit_cloud(img_28x28, n, rng):
+def generate_icml_half_space(n, d=2, rng=None):
     """
-    Converts a 28x28 grayscale MNIST digit into an n-point 2D cloud in [0, 1]^2
-    by sampling pixel centers proportional to ink intensity + uniform sub-pixel jitter.
-    """
-    weights = img_28x28.astype(np.float64).ravel()
-    total = weights.sum()
-    probs = weights / total if total > 0 else np.full_like(weights, 1.0 / weights.size)
-    flat_idx = rng.choice(weights.size, size=n, replace=True, p=probs)
-    rows, cols = np.divmod(flat_idx, 28)
-    x = (cols + rng.uniform(0.0, 1.0, size=n)) / 28.0
-    y = ((27 - rows) + rng.uniform(0.0, 1.0, size=n)) / 28.0
-    return np.column_stack([x, y])
-
-
-def generate_dataset(n, d, mode="half_space", rng=None):
-    """
-    Standard, Adversarial, and Real-World point distributions in [0, 1]^d:
-      Standard:
-        - 'half_space'       : A in [0, 0.5] x [0, 1]^(d-1), B in [0.5, 1.0] x [0, 1]^(d-1)
-        - 'uniform'          : A, B uniform in [0, 1]^d (unit square/hypercube)
-        - 'normal'           : A, B truncated normal in [0, 1]^d, mean=0.5, std=0.4
-      Adversarial (worst-case stress tests for RPW_ICML_Fixed):
-        - 'adv_far_clusters' : 90% mass at opposite corners (w* ~ 0.90 -> max outer grid steps)
-        - 'adv_tiny_w_star'  : 97.5% identical points, 2.5% far outliers (w* ~ delta/4 -> min s2)
-        - 'adv_tied_grid'    : Points snapped to 4x4 grid (massive cost ties / GT degeneracy)
-        - 'adv_bimodal_steep': Bimodal clusters designed for steep k = 0.25 intersection
-      Real-World (2D MNIST Handwritten Digits):
-        - 'mnist_same'       : Two distinct handwritten '3' digits
-        - 'mnist_diff'       : Handwritten '3' vs. handwritten '8'
-        - 'mnist_outlier'    : Handwritten '3' vs. '3' corrupted with 12% corner ink smudge
+    Exact ICML 2025 Appendix C data distribution:
+    n points drawn uniformly from the left half [0, 0.5] x [0, 1]^(d-1) and
+    n points drawn uniformly from the right half [0.5, 1.0] x [0, 1]^(d-1).
     """
     if rng is None:
         rng = np.random.default_rng()
-
-    if mode == "half_space":
-        A = np.column_stack([rng.uniform(0.0, 0.5, size=n), rng.uniform(0.0, 1.0, size=(n, d - 1))])
-        B = np.column_stack([rng.uniform(0.5, 1.0, size=n), rng.uniform(0.0, 1.0, size=(n, d - 1))])
-
-    elif mode == "uniform":
-        A = rng.uniform(0.0, 1.0, size=(n, d))
-        B = rng.uniform(0.0, 1.0, size=(n, d))
-
-    elif mode == "normal":
-        a_l, a_u = (0.0 - 0.5) / 0.4, (1.0 - 0.5) / 0.4
-        A = truncnorm.rvs(a_l, a_u, loc=0.5, scale=0.4, size=(n, d), random_state=rng)
-        B = truncnorm.rvs(a_l, a_u, loc=0.5, scale=0.4, size=(n, d), random_state=rng)
-
-    elif mode == "adv_far_clusters":
-        n_in = max(1, int(round(0.10 * n)))
-        n_out = n - n_in
-        A = np.vstack([rng.uniform(0.0, 0.02, size=(n_in, d)), rng.uniform(0.0, 0.02, size=(n_out, d))])
-        B = np.vstack([rng.uniform(0.0, 0.02, size=(n_in, d)), rng.uniform(0.98, 1.0, size=(n_out, d))])
-
-    elif mode == "adv_tiny_w_star":
-        n_out = max(1, int(round(0.025 * n)))
-        n_in = n - n_out
-        shared = rng.uniform(0.2, 0.8, size=(n_in, d))
-        A = np.vstack([shared, np.zeros((n_out, d))])
-        B = np.vstack([shared.copy(), np.ones((n_out, d))])
-
-    elif mode == "adv_tied_grid":
-        grid_vals = np.array([0.0, 0.33, 0.66, 1.0])
-        A = rng.choice(grid_vals, size=(n, d))
-        B = rng.choice(grid_vals, size=(n, d))
-
-    elif mode == "adv_bimodal_steep":
-        n_half = n // 2
-        A = np.clip(np.vstack([
-            rng.normal(0.20, 0.02, size=(n_half, d)),
-            rng.normal(0.75, 0.02, size=(n - n_half, d)),
-        ]), 0.0, 1.0)
-        B = np.clip(np.vstack([
-            rng.normal(0.25, 0.02, size=(n_half, d)),
-            rng.normal(0.95, 0.02, size=(n - n_half, d)),
-        ]), 0.0, 1.0)
-
-    elif mode in ("mnist_same", "mnist_diff", "mnist_outlier"):
-        if d != 2:
-            raise ValueError(f"Dataset '{mode}' requires d=2 (got d={d}).")
-        images, labels = load_mnist_images_cached()
-        idx_3 = np.where(labels == 3)[0]
-        idx_8 = np.where(labels == 8)[0]
-        if mode == "mnist_same":
-            i1, i2 = rng.choice(idx_3, size=2, replace=False)
-            A = sample_mnist_digit_cloud(images[i1], n, rng)
-            B = sample_mnist_digit_cloud(images[i2], n, rng)
-        elif mode == "mnist_diff":
-            i1 = rng.choice(idx_3)
-            i2 = rng.choice(idx_8)
-            A = sample_mnist_digit_cloud(images[i1], n, rng)
-            B = sample_mnist_digit_cloud(images[i2], n, rng)
-        elif mode == "mnist_outlier":
-            i1, i2 = rng.choice(idx_3, size=2, replace=False)
-            A = sample_mnist_digit_cloud(images[i1], n, rng)
-            n_clean = int(round(0.88 * n))
-            B_clean = sample_mnist_digit_cloud(images[i2], n_clean, rng)
-            B_smudge = rng.uniform(0.02, 0.12, size=(n - n_clean, 2))
-            B = np.vstack([B_clean, B_smudge])
-
-    else:
-        raise ValueError(f"Unknown dataset mode: {mode}")
-
+    A = np.column_stack([rng.uniform(0.0, 0.5, size=n), rng.uniform(0.0, 1.0, size=(n, d - 1))])
+    B = np.column_stack([rng.uniform(0.5, 1.0, size=n), rng.uniform(0.0, 1.0, size=(n, d - 1))])
     return A, B
 
 
-def compute_cost_matrix_fast(A, B, p):
-    """Exact match to utils.compute_euclidean_distances(A, B, p): (||a - b||_2 / sqrt(d))^p."""
-    d = A.shape[1]
-    D = cdist(A, B, metric="euclidean") / math.sqrt(d)
+def compute_cost_matrix(A, B, p, normalize=False):
+    """
+    Computes pairwise ground costs d(a, b)^p:
+      - normalize=False (default): raw Euclidean ||a - b||_2^p (matches ICML repo)
+      - normalize=True           : diameter-normalized (||a - b||_2 / sqrt(d))^p <= 1
+    """
+    D = cdist(A, B, metric="euclidean")
+    if normalize:
+        D = D / math.sqrt(A.shape[1])
     return np.power(D, p)
 
 
 # ==============================================================================
-# 4. SOLVER WRAPPERS WITH FULL INSTRUMENTATION, OVERFLOW GUARD & EXPLICIT GC
+# 4. INSTRUMENTED SOLVER WRAPPERS (64-BIT + BIGINT + PRUNING TELEMETRY)
 # ==============================================================================
 
-def run_fixed_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0):
-    """Instrumented Fixed ICML 2025 solver (64-bit JAR + exact Section 4.2 parameters)."""
+def _run_icml_variant(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, enable_pruning, k=1.0):
+    method_name = "RPW_Pruned" if enable_pruning else "RPW_ICML_Fixed"
     jvm_before = get_jvm_used_mb(JavaRuntimeCls)
     t_total_0 = time.perf_counter()
 
-    max_c = float(np.max(C_np))
+    k_pow_p = float(k) ** int(p)
+    C_norm = (C_np / k_pow_p) if k != 1.0 else C_np
+
     t_m0 = time.perf_counter()
-    C_java = JArray(JArray(JDouble))(C_np.tolist())
+    C_java = RPWMod._to_java_2d_double(C_norm)
     marshal_s = time.perf_counter() - t_m0
 
     s1 = (2.0 * p * n) / delta
     max_iters = int(math.ceil((8.0 * p) / (delta ** 2)))
+    global_max_cost = (
+        float(n) * math.pow((1.0 + delta / 4.0) / float(k), p)
+        if enable_pruning
+        else float("inf")
+    )
 
     min_val = 1.0
     guess = delta / 4.0
@@ -427,44 +306,46 @@ def run_fixed_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, 
     total_gt_iters = 0
     total_ap_len = 0
     guesses_run = 0
+    bigint_guesses = 0
+    pruned_edges_sum = 0
+    total_edges_sum = 0
     peak_jvm_delta = 0.0
     status = "OK"
 
     try:
         while guess <= min_val + delta / 4.0:
-            g = math.pow(guess, p)
+            g = math.pow(guess / float(k), p)
             s2 = (g * delta) / (2.0 * p)
-            if s2 <= 0.0 or (max_c / s2) > INT64_SAFE_MAX:
-                status = "INT64_SCALE_LIM"
+            if s2 <= 0.0:
+                status = "S2_UNDERFLOW"
                 min_val = float("nan")
                 break
 
-            gtSolver = MappingCls(n, X_arr, Y_arr, C_java, delta, float(s1), float(s2), max_iters, True, p)
-            APinfo = np.array(gtSolver.getAPinfo())
+            max_allowed = min(global_max_cost, float(n) * g) if enable_pruning else float("inf")
+
+            gtSolver = MappingCls(
+                n, X_arr, Y_arr, C_java, delta, float(s1), float(s2),
+                max_iters, True, p, float(max_allowed), True
+            )
             java_internal_s += float(gtSolver.getTimeTaken())
             total_gt_iters += int(gtSolver.getIterations())
             total_ap_len += int(gtSolver.getAPLengths())
             guesses_run += 1
+            if bool(gtSolver.isUsedBigInt()):
+                bigint_guesses += 1
+            pruned_edges_sum += int(gtSolver.getPrunedCount())
+            total_edges_sum += n * n
+
+            cumFlow, cumCost = RPWMod._extract_ap_curves(gtSolver, s1, s2, k_pow_p)
 
             rt = JavaRuntimeCls.getRuntime()
             curr_mb = (rt.totalMemory() - rt.freeMemory()) / (1024.0 * 1024.0)
             peak_jvm_delta = max(peak_jvm_delta, curr_mb - jvm_before)
             del gtSolver
 
-            if APinfo.size == 0:
+            if cumFlow is None:
                 guess += delta / 4.0
                 continue
-
-            clean_mask = APinfo[:, 2] >= 1
-            APinfo_cleaned = APinfo[clean_mask]
-            if APinfo_cleaned.shape[0] == 0:
-                guess += delta / 4.0
-                continue
-
-            betas = APinfo_cleaned[:, 2] / float(s1)
-            cost_AP = APinfo_cleaned[:, 3] * float(s2) / float(s1)
-            cumCost = np.cumsum(cost_AP)
-            cumFlow = np.cumsum(betas)
 
             estimate = (k * max(0.0, 1.0 - cumFlow[-1])) ** p
             if estimate > cumCost[-1]:
@@ -498,14 +379,17 @@ def run_fixed_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, 
         JavaRuntimeCls.getRuntime().gc()
 
     wall_s = time.perf_counter() - t_total_0
+    pruned_pct = (100.0 * pruned_edges_sum / total_edges_sum) if total_edges_sum > 0 else 0.0
     return {
-        "method": "RPW_ICML_Fixed",
+        "method": method_name,
         "status": status,
         "w_hat": float(min_val),
         "wall_s": wall_s,
         "java_s": java_internal_s,
         "marshal_s": marshal_s,
         "guesses": guesses_run,
+        "bigint_guesses": bigint_guesses,
+        "pruned_pct": round(pruned_pct, 2),
         "gt_iters": total_gt_iters,
         "ap_len": total_ap_len,
         "jvm_mb": max(0.0, peak_jvm_delta),
@@ -513,27 +397,40 @@ def run_fixed_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, 
     }
 
 
+def run_pruned_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0):
+    return _run_icml_variant(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, True, k=k)
+
+
+def run_fixed_icml(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0):
+    return _run_icml_variant(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, False, k=k)
+
+
 def run_lmr_baseline(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0):
-    """Instrumented Raghvendra et al. (2024) RPW_LMR baseline with OOM protection & GC cleanup."""
+    """Instrumented Raghvendra et al. (2024) RPW_LMR baseline from ICML 2025 Appendix C."""
     jvm_before = get_jvm_used_mb(JavaRuntimeCls)
     t0 = time.perf_counter()
 
     max_c = float(np.max(C_np))
     new_delta = math.pow(delta / 2.0, p)
-    alphaa = 4.0 * max_c / new_delta
+    alphaa = 4.0 * max_c / new_delta if max_c > 0.0 else 4.0 / new_delta
     s1 = alphaa * n
 
     t_m0 = time.perf_counter()
-    C_java = JArray(JArray(JDouble))(C_np.tolist())
+    C_java = RPWMod._to_java_2d_double(C_np)
     marshal_s = time.perf_counter() - t_m0
 
     gtSolver = None
     APinfo = None
     try:
-        if (max_c * alphaa) > INT64_SAFE_MAX or s1 > INT64_SAFE_MAX:
+        if s1 > RPWMod.INT32_SAFE_MAX:
+            raise OverflowError("INT32_SUPPLY_OVF")
+        if max_c > 0.0 and (max_c * alphaa) > RPWMod.INT64_SAFE_MAX:
             raise OverflowError("INT64_SCALE_LIM")
 
-        gtSolver = MappingCls(n, X_arr, Y_arr, C_java, new_delta, float(s1), float(1.0 / alphaa), n ** 2, False, p)
+        gtSolver = MappingCls(
+            n, X_arr, Y_arr, C_java, new_delta, float(s1), float(1.0 / alphaa),
+            n ** 2, False, p, float("inf"), False
+        )
         APinfo = np.array(gtSolver.getAPinfo())
         java_s = float(gtSolver.getTimeTaken())
         gt_iters = int(gtSolver.getIterations())
@@ -571,8 +468,8 @@ def run_lmr_baseline(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls
         err_name = type(e).__name__
         if "OutOfMemoryError" in str(e) or "OutOfMemoryError" in err_name:
             status = "OOM"
-        elif "INT64_SCALE_LIM" in str(e):
-            status = "INT64_SCALE_LIM"
+        elif "INT64_SCALE_LIM" in str(e) or "INT32_SUPPLY_OVF" in str(e):
+            status = str(e)
         else:
             status = f"ERR:{err_name}"
         w_hat = float("nan")
@@ -597,6 +494,8 @@ def run_lmr_baseline(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls
         "java_s": java_s,
         "marshal_s": marshal_s,
         "guesses": 1,
+        "bigint_guesses": 0,
+        "pruned_pct": 0.0,
         "gt_iters": gt_iters,
         "ap_len": ap_len,
         "jvm_mb": peak_jvm_delta,
@@ -604,27 +503,30 @@ def run_lmr_baseline(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls
     }
 
 
-def run_approx_fixed_alpha_pw(n, X_arr, Y_arr, C_np, target_alpha, delta, p, MappingCls, JavaRuntimeCls):
+def run_approx_fixed_alpha_pw(n, X_arr, Y_arr, C_np, target_alpha, delta, p, MappingCls, JavaRuntimeCls, RPWMod):
     """Approximate fixed-alpha partial p-Wasserstein W_{p, alpha} at alpha = 1 - w_hat."""
     jvm_before = get_jvm_used_mb(JavaRuntimeCls)
     t0 = time.perf_counter()
 
     max_c = float(np.max(C_np))
     eps = math.pow(delta / 2.0, p)
-    alphaa = 4.0 * max_c / eps
+    alphaa = 4.0 * max_c / eps if max_c > 0.0 else 4.0 / eps
     s1 = alphaa * n
 
     t_m0 = time.perf_counter()
-    C_java = JArray(JArray(JDouble))(C_np.tolist())
+    C_java = RPWMod._to_java_2d_double(C_np)
     marshal_s = time.perf_counter() - t_m0
 
     gtSolver = None
     APinfo = None
     try:
-        if (max_c * alphaa) > INT64_SAFE_MAX or s1 > INT64_SAFE_MAX:
+        if s1 > RPWMod.INT32_SAFE_MAX or (max_c * alphaa) > RPWMod.INT64_SAFE_MAX:
             raise OverflowError("INT64_SCALE_LIM")
 
-        gtSolver = MappingCls(n, X_arr, Y_arr, C_java, eps, float(s1), float(1.0 / alphaa), n ** 2, False, p)
+        gtSolver = MappingCls(
+            n, X_arr, Y_arr, C_java, eps, float(s1), float(1.0 / alphaa),
+            n ** 2, False, p, float("inf"), False
+        )
         APinfo = np.array(gtSolver.getAPinfo())
         java_s = float(gtSolver.getTimeTaken())
         gt_iters = int(gtSolver.getIterations())
@@ -671,6 +573,8 @@ def run_approx_fixed_alpha_pw(n, X_arr, Y_arr, C_np, target_alpha, delta, p, Map
         "java_s": java_s,
         "marshal_s": marshal_s,
         "guesses": 1,
+        "bigint_guesses": 0,
+        "pruned_pct": 0.0,
         "gt_iters": gt_iters,
         "ap_len": ap_len,
         "jvm_mb": peak_jvm_delta,
@@ -678,7 +582,7 @@ def run_approx_fixed_alpha_pw(n, X_arr, Y_arr, C_np, target_alpha, delta, p, Map
     }
 
 
-def run_pub_subprocess(n, C_np, delta, p, k=1.0, pub_repo_dir="../FasterRPW-pub", timeout_s=60.0):
+def run_pub_subprocess(n, C_np, delta, p, k=1.0, pub_repo_dir="../FasterRPW-pub", timeout_s=120.0):
     """Executes untouched May 29, 2025 publication snapshot in ../FasterRPW-pub."""
     if not os.path.isdir(pub_repo_dir):
         return {
@@ -689,6 +593,8 @@ def run_pub_subprocess(n, C_np, delta, p, k=1.0, pub_repo_dir="../FasterRPW-pub"
             "java_s": float("nan"),
             "marshal_s": float("nan"),
             "guesses": -1,
+            "bigint_guesses": -1,
+            "pruned_pct": 0.0,
             "gt_iters": -1,
             "ap_len": -1,
             "jvm_mb": float("nan"),
@@ -698,24 +604,46 @@ def run_pub_subprocess(n, C_np, delta, p, k=1.0, pub_repo_dir="../FasterRPW-pub"
     tmp_npy = os.path.join(tempfile.gettempdir(), f"rpw_pub_C_{os.getpid()}.npy")
     np.save(tmp_npy, C_np)
 
-    worker_code = f"""
-import os, sys, json, time
+    template = """
+import os, sys, json, time, types
 import numpy as np
 
-os.chdir({os.path.abspath(pub_repo_dir)!r})
+os.chdir(__PUB_DIR__)
 sys.path.insert(0, os.getcwd())
 
+if "torch" not in sys.modules:
+    try:
+        import torch
+    except ImportError:
+        sys.modules["torch"] = types.ModuleType("torch")
+
 import jpype
+import jpype.imports
+
+jar_abs = os.path.abspath("./optimaltransport.jar")
+_orig_start = jpype.startJVM
+def _safe_start(*a, **kw):
+    if not jpype.isJVMStarted():
+        res = _orig_start("-Xmx12g", classpath=[jar_abs])
+        sys.modules["optimaltransport"] = jpype.JPackage("optimaltransport")
+        return res
+jpype.startJVM = _safe_start
+
 from jpype import JArray, JDouble
 import RPW
+
+_PubMapping = jpype.JClass("optimaltransport.Mapping")
+_loaded_jar = str(_PubMapping.class_.getProtectionDomain().getCodeSource().getLocation().getPath())
+assert "FasterRPW-pub" in _loaded_jar and "FasterRPWExpanded" not in _loaded_jar, f"Wrong JAR loaded: {_loaded_jar}"
+
 from java.lang import Runtime as JavaRuntime
 
 rt = JavaRuntime.getRuntime()
 rt.gc()
 jvm_before = (rt.totalMemory() - rt.freeMemory()) / (1024.0 * 1024.0)
 
-C = np.load({tmp_npy!r})
-n = {n}
+C = np.load(__TMP_NPY__)
+n = __N__
 X_array = JArray(JDouble)([1.0 / n] * n)
 Y_array = JArray(JDouble)([1.0 / n] * n)
 
@@ -723,16 +651,16 @@ t0 = time.perf_counter()
 status = "OK"
 w_hat, java_time = float("nan"), float("nan")
 try:
-    res = RPW.RPW_ICML(n, X_array, Y_array, np.array(C.tolist()), delta={delta}, k={k}, p={p})
+    res = RPW.RPW_ICML(n, X_array, Y_array, np.array(C.tolist()), delta=__DELTA__, k=__K__, p=__P__)
     w_hat, java_time = float(res[0]), float(res[1])
 except Exception as e:
-    status = f"ERR:{{type(e).__name__}}"
+    status = f"ERR:{type(e).__name__}"
 
 wall_s = time.perf_counter() - t0
 rt.gc()
 jvm_after = (rt.totalMemory() - rt.freeMemory()) / (1024.0 * 1024.0)
 
-print(json.dumps({{
+print(json.dumps({
     "method": "RPW_ICML_PubRepo",
     "status": status,
     "w_hat": w_hat,
@@ -740,12 +668,25 @@ print(json.dumps({{
     "java_s": java_time,
     "marshal_s": float("nan"),
     "guesses": -1,
+    "bigint_guesses": -1,
+    "pruned_pct": 0.0,
     "gt_iters": -1,
     "ap_len": -1,
     "jvm_mb": max(0.0, jvm_after - jvm_before),
     "rss_mb": 0.0,
-}}))
+}))
 """
+    worker_code = (
+        template
+        .replace("__PUB_DIR__", repr(os.path.abspath(pub_repo_dir)))
+        .replace("__TMP_NPY__", repr(tmp_npy))
+        .replace("__N__", str(n))
+        .replace("__DELTA__", repr(float(delta)))
+        .replace("__K__", repr(float(k)))
+        .replace("__P__", str(int(p)))
+    )
+
+    t_sub0 = time.perf_counter()
     try:
         proc = subprocess.run(
             [sys.executable, "-c", worker_code],
@@ -753,15 +694,20 @@ print(json.dumps({{
             text=True,
             timeout=timeout_s,
         )
+        sub_wall = time.perf_counter() - t_sub0
         if proc.returncode != 0:
+            err_lines = [ln.strip() for ln in proc.stderr.splitlines() if ln.strip()]
+            tail = err_lines[-1][:28] if err_lines else f"rc={proc.returncode}"
             return {
                 "method": "RPW_ICML_PubRepo",
-                "status": f"CRASH(rc={proc.returncode})",
+                "status": f"ERR:{tail}",
                 "w_hat": float("nan"),
-                "wall_s": timeout_s,
+                "wall_s": sub_wall,
                 "java_s": float("nan"),
                 "marshal_s": float("nan"),
                 "guesses": -1,
+                "bigint_guesses": -1,
+                "pruned_pct": 0.0,
                 "gt_iters": -1,
                 "ap_len": -1,
                 "jvm_mb": 0.0,
@@ -778,6 +724,8 @@ print(json.dumps({{
             "java_s": float("nan"),
             "marshal_s": float("nan"),
             "guesses": -1,
+            "bigint_guesses": -1,
+            "pruned_pct": 0.0,
             "gt_iters": -1,
             "ap_len": -1,
             "jvm_mb": 0.0,
@@ -789,7 +737,7 @@ print(json.dumps({{
 
 
 def run_exact_rpw_lp(C_np, p, k=1.0, tol=1e-7):
-    """Exact (p, k)-RPW oracle via HiGHS linear programming (tractable for n <= 200)."""
+    """Exact (p, k)-RPW oracle via HiGHS linear programming (tractable for n <= 150)."""
     t0 = time.perf_counter()
     n = C_np.shape[0]
     c_vec = C_np.ravel()
@@ -825,6 +773,8 @@ def run_exact_rpw_lp(C_np, p, k=1.0, tol=1e-7):
         "java_s": 0.0,
         "marshal_s": 0.0,
         "guesses": 28,
+        "bigint_guesses": 0,
+        "pruned_pct": 0.0,
         "gt_iters": 0,
         "ap_len": 0,
         "jvm_mb": 0.0,
@@ -833,97 +783,62 @@ def run_exact_rpw_lp(C_np, p, k=1.0, tol=1e-7):
 
 
 # ==============================================================================
-# 5. MODULAR SUITE REGISTRY
+# 5. STRICT ICML 2025 APPENDIX C SUITE REGISTRY
 # ==============================================================================
 
-def get_suite_configs():
+def get_suite_configs(skip_n5000=False):
     """
     Returns dictionary mapping canonical suite name -> list of experiment configs.
     Tuple format:
       (dataset, n, d, p, delta, k, trials, do_exact, do_pub, do_lmr, do_fa)
     """
+    fig2_cfgs = [
+        # Figure 2(a): n = 1000, delta = 0.1, p in {2, 3, 4}
+        ("half_space", 1000, 2, 2, 0.10, 1.0, 3, False, True,  True, True),
+        ("half_space", 1000, 2, 3, 0.10, 1.0, 3, False, True,  True, True),
+        ("half_space", 1000, 2, 4, 0.10, 1.0, 3, False, True,  True, True),
+        # Figure 2(b): n = 2000, delta = 0.1, p in {2, 3, 4}
+        ("half_space", 2000, 2, 2, 0.10, 1.0, 2, False, True,  True, True),
+        ("half_space", 2000, 2, 3, 0.10, 1.0, 2, False, True,  True, True),
+        ("half_space", 2000, 2, 4, 0.10, 1.0, 2, False, False, True, True),
+    ]
+    if not skip_n5000:
+        # Figure 2(c): n = 5000, delta = 0.1, p in {2, 3, 4}
+        fig2_cfgs.extend([
+            ("half_space", 5000, 2, 2, 0.10, 1.0, 2, False, False, True, True),
+            ("half_space", 5000, 2, 3, 0.10, 1.0, 2, False, False, True, True),
+            ("half_space", 5000, 2, 4, 0.10, 1.0, 2, False, False, True, True),
+        ])
+
     return {
-        "SuiteA_ExactOracle": [
-            ("half_space", 80, 2, 2, 0.05, 1.0, 2, True, True, True, True),
-            ("half_space", 80, 2, 3, 0.05, 1.0, 2, True, True, True, True),
-            ("half_space", 80, 2, 4, 0.05, 1.0, 2, True, True, True, True),
-            ("uniform",    80, 2, 2, 0.05, 1.0, 2, True, True, True, True),
-            ("uniform",    80, 2, 3, 0.05, 1.0, 2, True, True, True, True),
-            ("uniform",    80, 2, 4, 0.05, 1.0, 2, True, True, True, True),
+        "Suite_OracleCheck": [
+            ("half_space", 100, 2, 2, 0.05, 1.0, 2, True, True, True, True),
+            ("half_space", 100, 2, 3, 0.05, 1.0, 2, True, True, True, True),
+            ("half_space", 100, 2, 4, 0.05, 1.0, 2, True, True, True, True),
         ],
-        "SuiteB1_HalfSpace": [
-            ("half_space", 500,  2, 2, 0.10, 1.0, 2, False, True,  True, True),
-            ("half_space", 500,  2, 3, 0.10, 1.0, 2, False, True,  True, True),
-            ("half_space", 500,  2, 4, 0.10, 1.0, 2, False, True,  True, True),
-            ("half_space", 1000, 2, 2, 0.10, 1.0, 3, False, True,  True, True),
-            ("half_space", 1000, 2, 3, 0.10, 1.0, 3, False, True,  True, True),
-            ("half_space", 1000, 2, 4, 0.10, 1.0, 3, False, True,  True, True),
-            ("half_space", 1000, 2, 3, 0.08, 1.0, 2, False, True,  True, False),
-            ("half_space", 1000, 2, 3, 0.06, 1.0, 2, False, True,  True, False),
-            ("half_space", 1000, 2, 3, 0.04, 1.0, 2, False, True,  True, False),
-            ("half_space", 2000, 2, 2, 0.10, 1.0, 2, False, True,  True, True),
-            ("half_space", 2000, 2, 3, 0.10, 1.0, 2, False, True,  True, True),
-            ("half_space", 2000, 2, 4, 0.10, 1.0, 2, False, False, True, True),
-        ],
-        "SuiteB2_Uniform": [
-            ("uniform", 500,  2, 2, 0.10, 1.0, 2, False, True,  True, True),
-            ("uniform", 500,  2, 3, 0.10, 1.0, 2, False, True,  True, True),
-            ("uniform", 500,  2, 4, 0.10, 1.0, 2, False, True,  True, True),
-            ("uniform", 1000, 2, 2, 0.10, 1.0, 3, False, True,  True, True),
-            ("uniform", 1000, 2, 3, 0.10, 1.0, 3, False, True,  True, True),
-            ("uniform", 1000, 2, 4, 0.10, 1.0, 3, False, True,  True, True),
-            ("uniform", 1000, 2, 3, 0.08, 1.0, 2, False, True,  True, False),
-            ("uniform", 1000, 2, 3, 0.06, 1.0, 2, False, True,  True, False),
-            ("uniform", 1000, 2, 3, 0.04, 1.0, 2, False, True,  True, False),
-            ("uniform", 2000, 2, 2, 0.10, 1.0, 2, False, True,  True, True),
-            ("uniform", 2000, 2, 3, 0.10, 1.0, 2, False, True,  True, True),
-            ("uniform", 2000, 2, 4, 0.10, 1.0, 2, False, False, True, True),
-        ],
-        "SuiteD_Adversarial": [
-            # Oracle-verified adversarial cases (n = 80) across all 5 methods
-            ("adv_far_clusters",  80, 2, 3, 0.05, 1.00, 2, True, True, True, True),
-            ("adv_far_clusters",  80, 2, 4, 0.05, 1.00, 2, True, True, True, True),
-            ("adv_tiny_w_star",   80, 2, 3, 0.05, 1.00, 2, True, True, True, True),
-            ("adv_tiny_w_star",   80, 2, 4, 0.05, 1.00, 2, True, True, True, True),
-            ("adv_tied_grid",     80, 2, 3, 0.20, 1.00, 2, True, True, True, True),
-            ("adv_bimodal_steep", 80, 2, 3, 0.05, 0.25, 2, True, True, True, True),
-            # Medium-scale adversarial stress tests (n = 600)
-            ("adv_far_clusters",  600, 2, 3, 0.05, 1.00, 2, False, True, True, True),
-            ("adv_tiny_w_star",   600, 2, 3, 0.05, 1.00, 2, False, True, True, True),
-            ("adv_tied_grid",     600, 2, 3, 0.10, 1.00, 2, False, True, True, True),
-            ("adv_bimodal_steep", 600, 2, 3, 0.05, 0.25, 2, False, True, True, True),
-        ],
-        "SuiteE_MNIST": [
-            # Exact LP oracle check on real handwritten digit point clouds (n = 80)
-            ("mnist_same",     80, 2, 3, 0.05, 1.0, 2, True,  True, True, True),
-            ("mnist_diff",     80, 2, 3, 0.05, 1.0, 2, True,  True, True, True),
-            ("mnist_outlier",  80, 2, 3, 0.05, 1.0, 2, True,  True, True, True),
-            # High-resolution digit point clouds (n = 600, 1200) across p = 2, 3, 4
-            ("mnist_diff",    600, 2, 2, 0.10, 1.0, 2, False, True,  True, True),
-            ("mnist_diff",    600, 2, 3, 0.10, 1.0, 2, False, True,  True, True),
-            ("mnist_diff",    600, 2, 4, 0.10, 1.0, 2, False, True,  True, True),
-            ("mnist_diff",   1200, 2, 3, 0.10, 1.0, 2, False, True,  True, True),
-            ("mnist_diff",   1200, 2, 4, 0.10, 1.0, 2, False, False, True, True),
+        "Suite_Fig2_DependenceOnP": fig2_cfgs,
+        "Suite_Fig3_DependenceOnD": [
+            # Figure 3: n = 1000, p = 3, delta in {0.10, 0.08, 0.06, 0.04}
+            ("half_space", 1000, 2, 3, 0.10, 1.0, 3, False, True, True, True),
+            ("half_space", 1000, 2, 3, 0.08, 1.0, 3, False, True, True, True),
+            ("half_space", 1000, 2, 3, 0.06, 1.0, 3, False, True, True, True),
+            ("half_space", 1000, 2, 3, 0.04, 1.0, 3, False, True, True, True),
         ],
     }
 
 
 def run_benchmark_suite(args):
     if args.list_suites:
-        print("Available suites:")
-        for s_name, cfgs in get_suite_configs().items():
+        print("Available ICML 2025 reproduction suites:")
+        for s_name, cfgs in get_suite_configs(args.skip_n5000).items():
             aliases = [k for k, v in SUITE_ALIASES.items() if v == s_name and k != s_name.lower()]
-            print(f"  - {s_name:<20} ({len(cfgs):>2} configs) | aliases: {', '.join(aliases)}")
+            print(f"  - {s_name:<26} ({len(cfgs):>2} configs) | aliases: {', '.join(aliases)}")
         return
 
     selected_suites = resolve_selected_suites(args.suite)
-    suite_map = get_suite_configs()
+    suite_map = get_suite_configs(args.skip_n5000)
 
-    any_pub_enabled = any(
-        cfg[8]  # do_pub flag
-        for s in selected_suites
-        for cfg in suite_map[s]
-    )
+    any_pub_enabled = any(cfg[8] for s in selected_suites for cfg in suite_map[s])
     if any_pub_enabled:
         args.pub_dir = ensure_pub_snapshot(args.pub_dir)
 
@@ -931,34 +846,34 @@ def run_benchmark_suite(args):
     from faster_rpw import solver as RPWMod
 
     faster_rpw.ensure_jvm(args.heap)
-
     MappingCls = jpype.JClass("optimaltransport.Mapping")
-    from java.lang import Runtime as JavaRuntimeCls # type: ignore[import-not-found]
+    from java.lang import Runtime as JavaRuntimeCls  # type: ignore[import-not-found]
 
     os.makedirs("results", exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d-%H-%M")
     suite_tag = "all" if len(selected_suites) == len(ALL_SUITES) else "_".join(selected_suites)
-    csv_path = args.out or f"results/benchmark_icml_repro_{suite_tag}_{ts}.csv"
+    norm_tag = "norm" if args.normalize else "raw"
+    csv_path = args.out or f"results/benchmark_icml_repro_{norm_tag}_{suite_tag}_{ts}.csv"
 
     fieldnames = [
-        "suite", "dataset", "n", "d", "p", "delta", "k", "trial",
+        "suite", "dataset", "normalized", "n", "d", "p", "delta", "k", "trial",
         "method", "status", "w_hat", "exact_w", "abs_err", "within_delta",
         "wall_s", "java_s", "marshal_s", "cost_mat_s",
-        "guesses", "gt_iters", "ap_len", "jvm_mb", "rss_mb",
+        "guesses", "bigint_guesses", "pruned_pct", "gt_iters", "ap_len", "jvm_mb", "rss_mb",
     ]
 
     pub_32bit_broken_p = set()
 
-    with open(csv_path, "w", newline="") as f:
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
 
         print(f"Suites: {', '.join(selected_suites)}")
-        print(f"JVM_HEAP={args.heap} | PUB_REPO_DIR={args.pub_dir} | PUB_TIMEOUT={args.pub_timeout}s")
+        print(f"NORMALIZE_DIAM={args.normalize} | JVM_HEAP={args.heap} | PUB_REPO_DIR={args.pub_dir}")
         print(f"Writing detailed benchmark results to: {csv_path}\n")
         header = (
-            f"{'Suite':<18} | {'Dataset':<17} | {'n':>4} {'p':>1} {'del':>4} | {'Method':<20} | "
-            f"{'Status':<15} | {'w_hat':>7} {'Err':>8} | {'Wall(s)':>7} {'Guesses':>7} {'Iters':>7} {'JVM(MB)':>7}"
+            f"{'Suite':<24} | {'n':>4} {'p':>1} {'del':>4} | {'Method':<20} | "
+            f"{'Status':<15} | {'w_hat':>7} {'Err':>8} | {'Wall(s)':>7} {'Prune%':>6} {'BigInt':>6} {'Iters':>7}"
         )
         print(header)
         print("-" * len(header))
@@ -967,12 +882,12 @@ def run_benchmark_suite(args):
             for dataset, n, d, p, delta, k_val, trials, do_exact, do_pub, do_lmr, do_fa in suite_map[suite]:
                 for trial in range(trials):
                     rng = np.random.default_rng(1000 * trial + n + 17 * p + int(100 * delta))
-                    A, B = generate_dataset(n, d, mode=dataset, rng=rng)
+                    A, B = generate_icml_half_space(n, d=d, rng=rng)
                     X_arr = JArray(JDouble)([1.0 / n] * n)
                     Y_arr = JArray(JDouble)([1.0 / n] * n)
 
                     tc0 = time.perf_counter()
-                    C_np = compute_cost_matrix_fast(A, B, p)
+                    C_np = compute_cost_matrix(A, B, p=p, normalize=args.normalize)
                     cost_mat_s = time.perf_counter() - tc0
 
                     exact_w = float("nan")
@@ -983,11 +898,26 @@ def run_benchmark_suite(args):
                         exact_w = res_ex["w_hat"]
                         results.append(res_ex)
 
+                    res_pruned = run_pruned_icml(
+                        n, X_arr, Y_arr, C_np, delta=delta, p=p,
+                        MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod, k=k_val
+                    )
+                    results.append(res_pruned)
+
                     res_fixed = run_fixed_icml(
                         n, X_arr, Y_arr, C_np, delta=delta, p=p,
                         MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod, k=k_val
                     )
                     results.append(res_fixed)
+
+                    # Invariant check: RPW_Pruned and RPW_ICML_Fixed differ only by GT tie-breaking (<< delta)
+                    if res_pruned["status"] == "OK" and res_fixed["status"] == "OK":
+                        diff = abs(res_pruned["w_hat"] - res_fixed["w_hat"])
+                        if diff > delta:
+                            raise AssertionError(
+                                f"Pruning divergence exceeds delta at {dataset} n={n}, p={p}, delta={delta}: "
+                                f"RPW_Pruned={res_pruned['w_hat']:.6f} vs RPW_ICML_Fixed={res_fixed['w_hat']:.6f} (diff={diff:.3e})"
+                            )
 
                     if do_pub:
                         if p in pub_32bit_broken_p and n > 200:
@@ -999,6 +929,8 @@ def run_benchmark_suite(args):
                                 "java_s": float("nan"),
                                 "marshal_s": float("nan"),
                                 "guesses": -1,
+                                "bigint_guesses": -1,
+                                "pruned_pct": 0.0,
                                 "gt_iters": -1,
                                 "ap_len": -1,
                                 "jvm_mb": float("nan"),
@@ -1020,20 +952,25 @@ def run_benchmark_suite(args):
                         )
                         results.append(res_lmr)
 
-                    if do_fa and res_fixed["status"] == "OK":
-                        target_alpha = max(0.02, 1.0 - res_fixed["w_hat"])
+                    if do_fa and res_pruned["status"] == "OK":
+                        target_alpha = max(0.02, 1.0 - res_pruned["w_hat"])
                         res_fa = run_approx_fixed_alpha_pw(
                             n, X_arr, Y_arr, C_np, target_alpha, delta=delta, p=p,
-                            MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls
+                            MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod
                         )
                         results.append(res_fa)
 
                     for r in results:
-                        abs_err = abs(r["w_hat"] - exact_w) if not (math.isnan(exact_w) or math.isnan(r["w_hat"])) else float("nan")
+                        abs_err = (
+                            abs(r["w_hat"] - exact_w)
+                            if not (math.isnan(exact_w) or math.isnan(r["w_hat"]))
+                            else float("nan")
+                        )
                         within_delta = bool(abs_err <= delta + 1e-6) if not math.isnan(abs_err) else ""
                         row = {
                             "suite": suite,
                             "dataset": dataset,
+                            "normalized": args.normalize,
                             "n": n,
                             "d": d,
                             "p": p,
@@ -1051,6 +988,8 @@ def run_benchmark_suite(args):
                             "marshal_s": round(r["marshal_s"], 4) if not math.isnan(r["marshal_s"]) else "nan",
                             "cost_mat_s": round(cost_mat_s, 4),
                             "guesses": r["guesses"],
+                            "bigint_guesses": r["bigint_guesses"],
+                            "pruned_pct": r["pruned_pct"],
                             "gt_iters": r["gt_iters"],
                             "ap_len": r["ap_len"],
                             "jvm_mb": round(r["jvm_mb"], 2) if not math.isnan(r["jvm_mb"]) else "nan",
@@ -1061,11 +1000,12 @@ def run_benchmark_suite(args):
 
                         err_str = f"{abs_err:.1e}" if not math.isnan(abs_err) else "   -    "
                         w_str = f"{r['w_hat']:.4f}" if not math.isnan(r["w_hat"]) else "  nan  "
-                        m_str = f"{r['jvm_mb']:>7.1f}" if not math.isnan(r["jvm_mb"]) else "    nan"
+                        pr_str = f"{r['pruned_pct']:>5.1f}%" if r["method"] == "RPW_Pruned" else "   -  "
+                        bi_str = f"{r['bigint_guesses']:>6d}" if r["bigint_guesses"] >= 0 else "     -"
                         print(
-                            f"{suite:<18} | {dataset:<17} | {n:>4} {p:>1} {delta:>4.2f} | {r['method']:<20} | "
-                            f"{r['status']:<15} | {w_str:>7} {err_str:>8} | {r['wall_s']:>7.3f} {r['guesses']:>7d} "
-                            f"{r['gt_iters']:>7d} {m_str}"
+                            f"{suite:<24} | {n:>4} {p:>1} {delta:>4.2f} | {r['method']:<20} | "
+                            f"{r['status']:<15} | {w_str:>7} {err_str:>8} | {r['wall_s']:>7.3f} "
+                            f"{pr_str} {bi_str} {r['gt_iters']:>7d}"
                         )
 
 

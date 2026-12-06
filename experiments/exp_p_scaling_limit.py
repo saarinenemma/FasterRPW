@@ -586,28 +586,68 @@ def run_lmr_baseline(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls
     }
 
 
-def run_pub_subprocess(n, C_np, delta, p, k=1.0, pub_repo_dir="../FasterRPW-pub", timeout_s=45.0):
-    tmp_npy = os.path.join(tempfile.gettempdir(), f"rpw_pscale_pub_{os.getpid()}.npy")
+def run_pub_subprocess(n, C_np, delta, p, k=1.0, pub_repo_dir="../FasterRPW-pub", timeout_s=120.0):
+    """Executes untouched May 29, 2025 publication snapshot in ../FasterRPW-pub."""
+    if not os.path.isdir(pub_repo_dir):
+        return {
+            "method": "RPW_ICML_PubRepo",
+            "status": "MISSING_DIR",
+            "w_hat": float("nan"),
+            "wall_s": 0.0,
+            "java_s": float("nan"),
+            "marshal_s": float("nan"),
+            "guesses": -1,
+            "bigint_guesses": -1,
+            "pruned_pct": 0.0,
+            "gt_iters": -1,
+            "ap_len": -1,
+            "jvm_mb": float("nan"),
+            "rss_mb": 0.0,
+        }
+
+    tmp_npy = os.path.join(tempfile.gettempdir(), f"rpw_pub_C_{os.getpid()}.npy")
     np.save(tmp_npy, C_np)
 
-    worker_code = f"""
-import os, sys, json, time
+    template = """
+import os, sys, json, time, types
 import numpy as np
 
-os.chdir({os.path.abspath(pub_repo_dir)!r})
+os.chdir(__PUB_DIR__)
 sys.path.insert(0, os.getcwd())
 
+if "torch" not in sys.modules:
+    try:
+        import torch
+    except ImportError:
+        sys.modules["torch"] = types.ModuleType("torch")
+
 import jpype
+import jpype.imports
+
+jar_abs = os.path.abspath("./optimaltransport.jar")
+_orig_start = jpype.startJVM
+def _safe_start(*a, **kw):
+    if not jpype.isJVMStarted():
+        res = _orig_start("-Xmx12g", classpath=[jar_abs])
+        sys.modules["optimaltransport"] = jpype.JPackage("optimaltransport")
+        return res
+jpype.startJVM = _safe_start
+
 from jpype import JArray, JDouble
 import RPW
+
+_PubMapping = jpype.JClass("optimaltransport.Mapping")
+_loaded_jar = str(_PubMapping.class_.getProtectionDomain().getCodeSource().getLocation().getPath())
+assert "FasterRPW-pub" in _loaded_jar and "FasterRPWExpanded" not in _loaded_jar, f"Wrong JAR loaded: {_loaded_jar}"
+
 from java.lang import Runtime as JavaRuntime
 
 rt = JavaRuntime.getRuntime()
 rt.gc()
 jvm_before = (rt.totalMemory() - rt.freeMemory()) / (1024.0 * 1024.0)
 
-C = np.load({tmp_npy!r})
-n = {n}
+C = np.load(__TMP_NPY__)
+n = __N__
 X_array = JArray(JDouble)([1.0 / n] * n)
 Y_array = JArray(JDouble)([1.0 / n] * n)
 
@@ -615,31 +655,42 @@ t0 = time.perf_counter()
 status = "OK"
 w_hat, java_time = float("nan"), float("nan")
 try:
-    res = RPW.RPW_ICML(n, X_array, Y_array, np.array(C.tolist()), delta={delta}, k={k}, p={p})
+    res = RPW.RPW_ICML(n, X_array, Y_array, np.array(C.tolist()), delta=__DELTA__, k=__K__, p=__P__)
     w_hat, java_time = float(res[0]), float(res[1])
 except Exception as e:
-    status = f"ERR:{{type(e).__name__}}"
+    status = f"ERR:{type(e).__name__}"
 
 wall_s = time.perf_counter() - t0
 rt.gc()
 jvm_after = (rt.totalMemory() - rt.freeMemory()) / (1024.0 * 1024.0)
 
-print(json.dumps({{
+print(json.dumps({
     "method": "RPW_ICML_PubRepo",
     "status": status,
     "w_hat": w_hat,
     "wall_s": wall_s,
     "java_s": java_time,
+    "marshal_s": float("nan"),
     "guesses": -1,
-    "bigint_guesses": 0,
+    "bigint_guesses": -1,
     "pruned_pct": 0.0,
     "gt_iters": -1,
     "ap_len": -1,
     "jvm_mb": max(0.0, jvm_after - jvm_before),
     "rss_mb": 0.0,
-}}))
+}))
 """
-    t_sub_0 = time.perf_counter()
+    worker_code = (
+        template
+        .replace("__PUB_DIR__", repr(os.path.abspath(pub_repo_dir)))
+        .replace("__TMP_NPY__", repr(tmp_npy))
+        .replace("__N__", str(n))
+        .replace("__DELTA__", repr(float(delta)))
+        .replace("__K__", repr(float(k)))
+        .replace("__P__", str(int(p)))
+    )
+
+    t_sub0 = time.perf_counter()
     try:
         proc = subprocess.run(
             [sys.executable, "-c", worker_code],
@@ -647,16 +698,19 @@ print(json.dumps({{
             text=True,
             timeout=timeout_s,
         )
-        elapsed_s = time.perf_counter() - t_sub_0
+        sub_wall = time.perf_counter() - t_sub0
         if proc.returncode != 0:
+            err_lines = [ln.strip() for ln in proc.stderr.splitlines() if ln.strip()]
+            tail = err_lines[-1][:28] if err_lines else f"rc={proc.returncode}"
             return {
                 "method": "RPW_ICML_PubRepo",
-                "status": f"CRASH(rc={proc.returncode})",
+                "status": f"ERR:{tail}",
                 "w_hat": float("nan"),
-                "wall_s": elapsed_s,
+                "wall_s": sub_wall,
                 "java_s": float("nan"),
+                "marshal_s": float("nan"),
                 "guesses": -1,
-                "bigint_guesses": 0,
+                "bigint_guesses": -1,
                 "pruned_pct": 0.0,
                 "gt_iters": -1,
                 "ap_len": -1,
@@ -672,8 +726,9 @@ print(json.dumps({{
             "w_hat": float("nan"),
             "wall_s": timeout_s,
             "java_s": float("nan"),
+            "marshal_s": float("nan"),
             "guesses": -1,
-            "bigint_guesses": 0,
+            "bigint_guesses": -1,
             "pruned_pct": 0.0,
             "gt_iters": -1,
             "ap_len": -1,
