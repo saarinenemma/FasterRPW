@@ -1,4 +1,23 @@
 """
+================================================================================
+FILE: experiments/_template_experiment.py
+PURPOSE:
+  Canonical boilerplate template for new benchmark/experiment scripts. Implements the required SUITES registry, CLI flags (--suite, --list-suites, --heap, --out), JVM initialization, and 19-column row-flushed CSV logging.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/faster_rpw/__init__.py
+  - src/faster_rpw/solver.py
+  - experiments/_exp_utils.py
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - CONTRIBUTING.md
+  - tests/test_experiments_smoke.py
+
+ENTRY POINT / MAIN API:
+  main() -> Parses CLI args (--suite, --list-suites, --heap, --out) and executes selected suites in SUITES, writing results to CSV.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 experiments/_template_experiment.py
 Copy to experiments/exp_<topic>.py when creating a new benchmark suite.
 Note: Leading underscore keeps pytest and auto-discovery scripts from treating this template as a live suite.
@@ -9,6 +28,7 @@ Usage:
 """
 
 import os
+from experiments._exp_utils import get_python_rss_mb, resolve_suite_names as _resolve_suites
 import sys
 import csv
 import math
@@ -59,28 +79,7 @@ CSV_FIELDNAMES = [
 
 
 def resolve_suite_names(requested):
-    if not requested:
-        return [next(iter(SUITES))]
-    alias_map = {canonical.lower(): canonical for canonical in SUITES}
-    for canonical, cfg in SUITES.items():
-        for alias in cfg.get("aliases", []):
-            alias_map[alias.lower()] = canonical
-
-    resolved = []
-    for raw in requested:
-        key = raw.strip().lower()
-        if key == "all":
-            for canonical in SUITES:
-                if canonical not in resolved:
-                    resolved.append(canonical)
-        elif key in alias_map:
-            canonical = alias_map[key]
-            if canonical not in resolved:
-                resolved.append(canonical)
-        else:
-            valid = ", ".join(list(SUITES.keys()) + ["all"])
-            raise ValueError(f"Unknown suite '{raw}'. Valid options: {valid}")
-    return resolved
+    return _resolve_suites(SUITES, requested)
 
 
 def parse_args():
@@ -92,13 +91,6 @@ def parse_args():
     return parser.parse_args()
 
 
-def get_python_rss_mb():
-    if resource is not None:
-        try:
-            rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            return rss / (1024.0 * 1024.0) if sys.platform == "darwin" else rss / 1024.0
-        except Exception:
-            return 0.0
     if sys.platform == "win32":
         try:
             class PROCESS_MEMORY_COUNTERS(ctypes.Structure):

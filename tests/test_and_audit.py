@@ -1,4 +1,22 @@
 """
+================================================================================
+FILE: tests/test_and_audit.py
+PURPOSE:
+  Core correctness and audit test suite verifying RPW_Pruned and RPW_ICML against Exact_RPW_LP across edge cases, tolerances, and telemetry counters.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/faster_rpw/__init__.py
+  - src/faster_rpw/solver.py
+  - src/optimaltransport/Mapping.java
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - None (top-level CLI / standalone entry point)
+
+ENTRY POINT / MAIN API:
+  Runnable via pytest -s tests/test_and_audit.py or python -u tests/test_and_audit.py.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 test_and_audit.py
 Correctness verification against an exact HiGHS Linear Programming oracle
 across p in {2, 4, 8, 9, 12, 16, 24, 32} for:

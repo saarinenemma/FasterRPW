@@ -1,4 +1,20 @@
 """
+================================================================================
+FILE: experiments/plot_p_scaling_limit.py
+PURPOSE:
+  Generates figures from exp_p_scaling_limit.py CSV outputs illustrating high-p scaling (p=1..32), BigInteger transition thresholds, and pruning speedup over fixed-threshold RPW.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - experiments/exp_p_scaling_limit.py
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - None (top-level CLI / standalone entry point)
+
+ENTRY POINT / MAIN API:
+  main() -> CLI args: --csv / --out-dir to load p-scaling CSVs and render PDF/PNG plots.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 experiments/plot_p_scaling_limit.py
 
 Generates publication-ready wallclock comparison plots across increasing power p

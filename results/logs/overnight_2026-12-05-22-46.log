@@ -1,0 +1,588 @@
+[2026-12-05 22:46:32] Overnight batch started | JVM_HEAP=-Xmx12g | Log=results/logs/overnight_2026-12-05-22-46.log
+[2026-12-05 22:46:32] === START: Canary 1: Package & JVM check ===
+[2026-12-05 22:46:32] CMD: python -u -c import faster_rpw; faster_rpw.ensure_jvm(); print('JVM OK:', faster_rpw.get_jar_path())
+JVM OK: C:\Users\15024\Documents\FasterRPWExpanded\src\faster_rpw\optimaltransport.jar
+[2026-12-05 22:46:33] === DONE (0): Canary 1: Package & JVM check ===
+[2026-12-05 22:46:34] === START: Canary 2: Suite registration across all 4 scripts ===
+[2026-12-05 22:46:34] CMD: bash -c python experiments/benchmark_icml_repro.py --list-suites &&              python experiments/benchmark_extended_suites.py --list-suites &&              python experiments/exp_p_scaling_limit.py --list-suites &&              python experiments/exp_dimension_scaling.py --list-suites
+Available ICML 2025 reproduction suites:
+  - Suite_OracleCheck          ( 3 configs) | aliases: oracle
+  - Suite_Fig2_DependenceOnP   ( 9 configs) | aliases: fig2, p
+  - Suite_Fig3_DependenceOnD   ( 4 configs) | aliases: fig3, delta
+Available extended suites:
+  - Suite_Uniform2D      (10 configs) | aliases: uniform
+  - Suite_Normal2D       ( 6 configs) | aliases: normal
+  - Suite_Adversarial    (10 configs) | aliases: adversarial, adv
+  - Suite_MNIST          ( 8 configs) | aliases: mnist
+  - Suite_LargeN_10K     ( 6 configs) | aliases: largen, 10k, n10k
+Available p-scaling suites:
+  - SuiteP1_HalfSpaceComparison  | aliases: comparison, halfspace, p1
+      4-way comparison (RPW_Pruned vs RPW_ICML_Fixed vs RPW_LMR vs PubRepo) on half_space, p=2..10
+  - SuiteP1_UniformComparison    | aliases: comparison-uniform, uniform-p1, p1-uniform
+      4-way comparison (RPW_Pruned vs RPW_ICML_Fixed vs RPW_LMR vs PubRepo) on uniform [0,1]^2, p=2..10
+  - SuiteP2_UniformHighP         | aliases: highp, uniform, p2
+      High-p ceiling (p=1..32, 300s timeout) for RPW_Pruned & RPW_ICML_Fixed on 5 uniform [0,1]^2 samplings
+  - SuiteP2_HalfSpaceHighP       | aliases: highp-halfspace, halfspace-p2, p2-halfspace
+      High-p ceiling (p=1..32, 300s timeout) for RPW_Pruned & RPW_ICML_Fixed on 5 half_space samplings
+  - SuiteP3_FixedVsPruned        | aliases: pruned, fixed-vs-pruned, p3
+      Head-to-head RPW_ICML_Fixed vs RPW_Pruned across p=2..32 (speedup, BigInt usage, % pruned edges)
+Available dimension-scaling suites:
+  - SuiteD1_AmbientConcentration   | aliases: ambient, d1
+      Ambient d=2..256 on Uniform([0,1]^d) exposing measure convergence & pruning collapse
+  - SuiteD2_IntrinsicVsAmbient     | aliases: intrinsic, manifold, d2
+      Isotropic uniform vs structured-fraction, 2D embedded manifold (d=8..256), & load_digits (d=64)
+  - SuiteD3_NoiseRobustness        | aliases: noise, robustness, d3
+      2x2 noise-filtering audit (10% outliers vs dense static x uniform vs manifold, d=2..128)
+[2026-12-05 22:46:39] === DONE (0): Canary 2: Suite registration across all 4 scripts ===
+[2026-12-05 22:46:39] >>> ALL CANARY CHECKS PASSED — STARTING EXPERIMENTS <<<
+[2026-12-05 22:46:39] === START: Exp 1/5: ICML Reproduction Suites (Oracle, Fig2-p, Fig3-d) ===
+[2026-12-05 22:46:39] CMD: python -u experiments/benchmark_icml_repro.py --suite all --heap=-Xmx12g
+[PubRepo] Verified immutable publication snapshot: C:\Users\15024\Documents\FasterRPW-pub @ aa7947f (v1.0-icml2025-pub)
+Suites: Suite_OracleCheck, Suite_Fig2_DependenceOnP, Suite_Fig3_DependenceOnD
+NORMALIZE_DIAM=False | JVM_HEAP=-Xmx12g | PUB_REPO_DIR=C:\Users\15024\Documents\FasterRPW-pub
+Writing detailed benchmark results to: results/benchmark_icml_repro_raw_all_2026-12-05-22-46.csv
+
+Suite                    |    n p  del | Method               | Status          |   w_hat      Err | Wall(s) Prune% BigInt   Iters
+----------------------------------------------------------------------------------------------------------------------------------
+Suite_OracleCheck        |  100 2 0.05 | Exact_RPW_LP         | OK              |  0.3047  0.0e+00 |   2.696    -        0       0
+Suite_OracleCheck        |  100 2 0.05 | RPW_Pruned           | OK              |  0.3047  1.1e-05 |   0.436  18.3%      0    1577
+Suite_OracleCheck        |  100 2 0.05 | RPW_ICML_Fixed       | OK              |  0.3047  7.1e-07 |   0.251    -        0    1672
+Suite_OracleCheck        |  100 2 0.05 | RPW_ICML_PubRepo     | OK              |  0.3047  7.1e-07 |   0.382    -        -      -1
+Suite_OracleCheck        |  100 2 0.05 | RPW_LMR              | OK              |  0.3047  2.0e-05 |   0.134    -        0     985
+Suite_OracleCheck        |  100 2 0.05 | Approx_FixedAlpha_PW | OK              |  0.3079  3.2e-03 |   0.133    -        0     985
+Suite_OracleCheck        |  100 2 0.05 | Exact_RPW_LP         | OK              |  0.3156  0.0e+00 |   2.394    -        0       0
+Suite_OracleCheck        |  100 2 0.05 | RPW_Pruned           | OK              |  0.3156  9.5e-06 |   0.173  18.5%      0    1642
+Suite_OracleCheck        |  100 2 0.05 | RPW_ICML_Fixed       | OK              |  0.3156  6.1e-07 |   0.159    -        0    1751
+Suite_OracleCheck        |  100 2 0.05 | RPW_ICML_PubRepo     | OK              |  0.3156  6.1e-07 |   0.394    -        -      -1
+Suite_OracleCheck        |  100 2 0.05 | RPW_LMR              | OK              |  0.3156  1.7e-05 |   0.211    -        0     961
+Suite_OracleCheck        |  100 2 0.05 | Approx_FixedAlpha_PW | OK              |  0.3193  3.7e-03 |   0.229    -        0     961
+Suite_OracleCheck        |  100 3 0.05 | Exact_RPW_LP         | OK              |  0.3056  0.0e+00 |   2.452    -        0       0
+Suite_OracleCheck        |  100 3 0.05 | RPW_Pruned           | OK              |  0.3056  6.3e-06 |   0.206  41.6%      0    1423
+Suite_OracleCheck        |  100 3 0.05 | RPW_ICML_Fixed       | OK              |  0.3056  4.9e-09 |   0.193    -        0    1643
+Suite_OracleCheck        |  100 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.3056  4.9e-09 |   0.445    -        -      -1
+Suite_OracleCheck        |  100 3 0.05 | RPW_LMR              | OK              |  0.3056  1.1e-06 |   0.101    -        0    1194
+Suite_OracleCheck        |  100 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.3089  3.3e-03 |   0.103    -        0    1194
+Suite_OracleCheck        |  100 3 0.05 | Exact_RPW_LP         | OK              |  0.3002  0.0e+00 |   2.347    -        0       0
+Suite_OracleCheck        |  100 3 0.05 | RPW_Pruned           | OK              |  0.3002  7.1e-06 |   0.147  41.2%      0    1426
+Suite_OracleCheck        |  100 3 0.05 | RPW_ICML_Fixed       | OK              |  0.3002  3.2e-08 |   0.150    -        0    1673
+Suite_OracleCheck        |  100 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.3002  3.2e-08 |   0.409    -        -      -1
+Suite_OracleCheck        |  100 3 0.05 | RPW_LMR              | OK              |  0.3002  1.1e-06 |   0.104    -        0    1114
+Suite_OracleCheck        |  100 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.3002  8.3e-05 |   0.088    -        0    1114
+Suite_OracleCheck        |  100 4 0.05 | Exact_RPW_LP         | OK              |  0.3200  0.0e+00 |   2.399    -        0       0
+Suite_OracleCheck        |  100 4 0.05 | RPW_Pruned           | OK              |  0.3200  5.4e-06 |   0.137  60.0%      0    1312
+Suite_OracleCheck        |  100 4 0.05 | RPW_ICML_Fixed       | OK              |  0.3200  2.4e-09 |   0.143    -        0    1673
+Suite_OracleCheck        |  100 4 0.05 | RPW_ICML_PubRepo     | TIMEOUT(>120s)  |   nan      -     | 120.000    -        -      -1
+Suite_OracleCheck        |  100 4 0.05 | RPW_LMR              | INT32_SUPPLY_OVF |   nan      -     |   0.020    -        0       0
+Suite_OracleCheck        |  100 4 0.05 | Approx_FixedAlpha_PW | ERR:OverflowError |   nan      -     |   0.014    -        0       0
+Suite_OracleCheck        |  100 4 0.05 | Exact_RPW_LP         | OK              |  0.3149  0.0e+00 |   2.534    -        0       0
+Suite_OracleCheck        |  100 4 0.05 | RPW_Pruned           | OK              |  0.3149  5.8e-06 |   0.132  57.5%      0    1274
+Suite_OracleCheck        |  100 4 0.05 | RPW_ICML_Fixed       | OK              |  0.3149  7.6e-09 |   0.134    -        0    1611
+Suite_OracleCheck        |  100 4 0.05 | RPW_ICML_PubRepo     | TIMEOUT(>120s)  |   nan      -     | 120.000    -        -      -1
+Suite_OracleCheck        |  100 4 0.05 | RPW_LMR              | INT32_SUPPLY_OVF |   nan      -     |   0.015    -        0       0
+Suite_OracleCheck        |  100 4 0.05 | Approx_FixedAlpha_PW | ERR:OverflowError |   nan      -     |   0.012    -        0       0
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_Pruned           | OK              |  0.2915    -     |  28.814   2.1%      0    4744
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.2915    -     |  26.846    -        0    4744
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.2915    -     |  22.781    -        -      -1
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_LMR              | OK              |  0.2916    -     |  14.241    -        0    2273
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.2917    -     |  14.294    -        0    2273
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_Pruned           | OK              |  0.2981    -     |  28.990   2.2%      0    4826
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.2981    -     |  27.195    -        0    4826
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.2981    -     |  23.974    -        -      -1
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_LMR              | OK              |  0.2981    -     |  14.082    -        0    2342
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.2983    -     |  14.096    -        0    2342
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_Pruned           | OK              |  0.2897    -     |  28.535   2.0%      0    4767
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.2897    -     |  26.858    -        0    4767
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.2898    -     |  17.640    -        -      -1
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | RPW_LMR              | OK              |  0.2898    -     |  13.159    -        0    2179
+Suite_Fig2_DependenceOnP | 1000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.2900    -     |  13.067    -        0    2179
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_Pruned           | OK              |  0.3104    -     |  36.577  16.0%      0    5927
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.3104    -     |  33.661    -        0    6174
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.3104    -     |  21.779    -        -      -1
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_LMR              | OK              |  0.3104    -     | 130.367    -        0   23368
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.3107    -     | 130.010    -        0   23368
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_Pruned           | OK              |  0.2984    -     |  33.301  16.7%      0    5596
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.2984    -     |  32.071    -        0    5814
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.2984    -     |  24.008    -        -      -1
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_LMR              | OK              |  0.2984    -     | 122.759    -        0   22148
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.2987    -     | 122.425    -        0   22148
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_Pruned           | OK              |  0.2979    -     |  33.664  16.7%      0    5537
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.2979    -     |  31.503    -        0    5765
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.2979    -     |  23.942    -        -      -1
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | RPW_LMR              | OK              |  0.2979    -     | 125.945    -        0   22049
+Suite_Fig2_DependenceOnP | 1000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.2984    -     | 127.638    -        0   22049
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_Pruned           | OK              |  0.3125    -     |  37.797  31.1%      0    5751
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.3125    -     |  36.435    -        0    6347
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_ICML_PubRepo     | SKIP(32b_OVF)   |   nan      -     |   0.000    -        -      -1
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_LMR              | INT32_SUPPLY_OVF |   nan      -     |   0.136    -        0       0
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | Approx_FixedAlpha_PW | ERR:OverflowError |   nan      -     |   0.118    -        0       0
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_Pruned           | OK              |  0.3111    -     |  37.428  31.2%      0    5751
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.3111    -     |  36.224    -        0    6342
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_ICML_PubRepo     | SKIP(32b_OVF)   |   nan      -     |   0.000    -        -      -1
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_LMR              | INT32_SUPPLY_OVF |   nan      -     |   0.126    -        0       0
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | Approx_FixedAlpha_PW | ERR:OverflowError |   nan      -     |   0.118    -        0       0
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_Pruned           | OK              |  0.3220    -     |  38.119  31.6%      0    5865
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.3220    -     |  37.332    -        0    6509
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_ICML_PubRepo     | SKIP(32b_OVF)   |   nan      -     |   0.000    -        -      -1
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | RPW_LMR              | INT32_SUPPLY_OVF |   nan      -     |   0.133    -        0       0
+Suite_Fig2_DependenceOnP | 1000 4 0.10 | Approx_FixedAlpha_PW | ERR:OverflowError |   nan      -     |   0.119    -        0       0
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | RPW_Pruned           | OK              |  0.2990    -     | 168.943   0.1%      0    7399
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.2990    -     | 163.390    -        0    7399
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.2992    -     |  75.271    -        -      -1
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | RPW_LMR              | OK              |  0.2990    -     |  59.821    -        0    2389
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.2992    -     |  59.744    -        0    2389
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | RPW_Pruned           | OK              |  0.2944    -     | 161.245   0.1%      0    7350
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.2944    -     | 160.351    -        0    7350
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.2946    -     |  93.696    -        -      -1
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | RPW_LMR              | OK              |  0.2945    -     |  57.877    -        0    2389
+Suite_Fig2_DependenceOnP | 2000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.2946    -     |  57.871    -        0    2389
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | RPW_Pruned           | OK              |  0.3020    -     | 244.698  11.5%      0   10154
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.3020    -     | 226.144    -        0   10314
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | RPW_ICML_PubRepo     | TIMEOUT(>120s)  |   nan      -     | 120.000    -        -      -1
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | RPW_LMR              | OK              |  0.3020    -     | 775.060    -        0   34067
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.3022    -     | 776.318    -        0   34067
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | RPW_Pruned           | OK              |  0.3063    -     | 245.781  11.7%      0   10197
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.3063    -     | 227.851    -        0   10377
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | RPW_ICML_PubRepo     | TIMEOUT(>120s)  |   nan      -     | 120.000    -        -      -1
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | RPW_LMR              | OK              |  0.3063    -     | 820.062    -        0   35789
+Suite_Fig2_DependenceOnP | 2000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.3064    -     | 819.169    -        0   35789
+Suite_Fig2_DependenceOnP | 2000 4 0.10 | RPW_Pruned           | OK              |  0.3138    -     | 271.815  25.7%      0   10604
+Suite_Fig2_DependenceOnP | 2000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.3138    -     | 254.286    -        0   11455
+Suite_Fig2_DependenceOnP | 2000 4 0.10 | RPW_LMR              | INT32_SUPPLY_OVF |   nan      -     |   0.485    -        0       0
+Suite_Fig2_DependenceOnP | 2000 4 0.10 | Approx_FixedAlpha_PW | ERR:OverflowError |   nan      -     |   0.490    -        0       0
+Suite_Fig2_DependenceOnP | 2000 4 0.10 | RPW_Pruned           | OK              |  0.3182    -     | 271.532  25.9%      0   10739
+Suite_Fig2_DependenceOnP | 2000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.3182    -     | 257.106    -        0   11635
+Suite_Fig2_DependenceOnP | 2000 4 0.10 | RPW_LMR              | INT32_SUPPLY_OVF |   nan      -     |   0.497    -        0       0
+Suite_Fig2_DependenceOnP | 2000 4 0.10 | Approx_FixedAlpha_PW | ERR:OverflowError |   nan      -     |   0.489    -        0       0
+Exception in thread "Python Reference Queue" java.lang.OutOfMemoryError: Java heap space
+	at org.jpype.ref.JPypeReferenceQueue.addSentinel(Unknown Source)
+	at org.jpype.ref.JPypeReferenceQueue$Worker.run(Unknown Source)
+	at java.base/java.lang.Thread.runWith(Thread.java:1460)
+	at java.base/java.lang.Thread.run(Thread.java:1447)
+Suite_Fig2_DependenceOnP | 5000 2 0.10 | RPW_Pruned           | OK              |  0.2952    -     | 1438.794   0.0%      0    9426
+Suite_Fig2_DependenceOnP | 5000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.2952    -     | 1348.168    -        0    9426
+Suite_Fig2_DependenceOnP | 5000 2 0.10 | RPW_LMR              | OOM             |   nan      -     | 461.254    -        0       0
+Suite_Fig2_DependenceOnP | 5000 2 0.10 | Approx_FixedAlpha_PW | OOM             |   nan      -     | 429.331    -        0       0
+Suite_Fig2_DependenceOnP | 5000 2 0.10 | RPW_Pruned           | OK              |  0.2967    -     | 1415.900   0.0%      0    9517
+Suite_Fig2_DependenceOnP | 5000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.2967    -     | 1411.707    -        0    9517
+Suite_Fig2_DependenceOnP | 5000 2 0.10 | RPW_LMR              | OOM             |   nan      -     | 479.523    -        0       0
+Suite_Fig2_DependenceOnP | 5000 2 0.10 | Approx_FixedAlpha_PW | OOM             |   nan      -     | 481.730    -        0       0
+Suite_Fig2_DependenceOnP | 5000 3 0.10 | RPW_Pruned           | OK              |  0.3060    -     | 2965.396   7.7%      0   18143
+Suite_Fig2_DependenceOnP | 5000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.3060    -     | 2745.509    -        0   18143
+Suite_Fig2_DependenceOnP | 5000 3 0.10 | RPW_LMR              | OOM             |   nan      -     | 4235.872    -        0       0
+Suite_Fig2_DependenceOnP | 5000 3 0.10 | Approx_FixedAlpha_PW | OOM             |   nan      -     | 4227.061    -        0       0
+[2026-12-06 08:44:45] !!! FAILED (127): Exp 1/5: ICML Reproduction Suites (Oracle, Fig2-p, Fig3-d) !!!
+[2026-12-06 08:44:45] === START: Exp 2/5: Extended Suites (Uniform2D, Normal2D, Adversarial, MNIST) ===
+[2026-12-06 08:44:45] CMD: python -u experiments/benchmark_extended_suites.py --suite uniform normal adversarial mnist --heap=-Xmx12g
+[PubRepo] Verified immutable publication snapshot: C:\Users\15024\Documents\FasterRPW-pub @ aa7947f (v1.0-icml2025-pub)
+Suites: Suite_Uniform2D, Suite_Normal2D, Suite_Adversarial, Suite_MNIST
+NORMALIZE_DIAM=True | JVM_HEAP=-Xmx12g | PUB_REPO_DIR=C:\Users\15024\Documents\FasterRPW-pub
+Writing detailed benchmark results to: results/benchmark_extended_norm_all_2026-12-06-08-44.csv
+
+Suite              | Dataset           |    n p  del | Method               | Status          |   w_hat      Err | Wall(s) Prune% BigInt   Iters
+------------------------------------------------------------------------------------------------------------------------------------------------
+Suite_Uniform2D    | uniform           |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0671  0.0e+00 |   1.122    -        0       0
+Suite_Uniform2D    | uniform           |   80 3 0.05 | RPW_Pruned           | OK              |  0.0671  1.1e-05 |   0.100  79.1%      0     349
+Suite_Uniform2D    | uniform           |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0671  4.6e-07 |   0.080    -        0     378
+Suite_Uniform2D    | uniform           |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0671  4.6e-07 |   0.104    -        -      -1
+Suite_Uniform2D    | uniform           |   80 3 0.05 | RPW_LMR              | OK              |  0.0672  1.4e-04 |   0.115    -        0     187
+Suite_Uniform2D    | uniform           |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0685  1.4e-03 |   0.118    -        0     187
+Suite_Uniform2D    | uniform           |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0677  0.0e+00 |   1.068    -        0       0
+Suite_Uniform2D    | uniform           |   80 3 0.05 | RPW_Pruned           | OK              |  0.0677  1.2e-05 |   0.042  81.0%      0     363
+Suite_Uniform2D    | uniform           |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0677  4.4e-07 |   0.027    -        0     393
+Suite_Uniform2D    | uniform           |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0677  4.4e-07 |   0.088    -        -      -1
+Suite_Uniform2D    | uniform           |   80 3 0.05 | RPW_LMR              | OK              |  0.0678  1.3e-04 |   0.087    -        0     181
+Suite_Uniform2D    | uniform           |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0687  1.1e-03 |   0.104    -        0     181
+Suite_Uniform2D    | uniform           |  500 2 0.10 | RPW_Pruned           | OK              |  0.0272    -     |   0.602   6.9%      0     217
+Suite_Uniform2D    | uniform           |  500 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0272    -     |   0.478    -        0     217
+Suite_Uniform2D    | uniform           |  500 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0272    -     |   0.754    -        -      -1
+Suite_Uniform2D    | uniform           |  500 2 0.10 | RPW_LMR              | OK              |  0.0335    -     |   0.106    -        0      38
+Suite_Uniform2D    | uniform           |  500 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0343    -     |   0.085    -        0      38
+Suite_Uniform2D    | uniform           |  500 2 0.10 | RPW_Pruned           | OK              |  0.0322    -     |   0.390   7.8%      0     237
+Suite_Uniform2D    | uniform           |  500 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0322    -     |   0.277    -        0     237
+Suite_Uniform2D    | uniform           |  500 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0322    -     |   0.724    -        -      -1
+Suite_Uniform2D    | uniform           |  500 2 0.10 | RPW_LMR              | OK              |  0.0371    -     |   0.210    -        0      96
+Suite_Uniform2D    | uniform           |  500 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0380    -     |   0.207    -        0      96
+Suite_Uniform2D    | uniform           |  500 3 0.10 | RPW_Pruned           | OK              |  0.0308    -     |   0.455  61.0%      0     257
+Suite_Uniform2D    | uniform           |  500 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0308    -     |   0.330    -        0     257
+Suite_Uniform2D    | uniform           |  500 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0308    -     |   1.057    -        -      -1
+Suite_Uniform2D    | uniform           |  500 3 0.10 | RPW_LMR              | OK              |  0.0367    -     |   0.249    -        0     112
+Suite_Uniform2D    | uniform           |  500 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0374    -     |   0.227    -        0     112
+Suite_Uniform2D    | uniform           |  500 3 0.10 | RPW_Pruned           | OK              |  0.0300    -     |   0.430  61.9%      0     255
+Suite_Uniform2D    | uniform           |  500 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0300    -     |   0.292    -        0     255
+Suite_Uniform2D    | uniform           |  500 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0300    -     |   0.852    -        -      -1
+Suite_Uniform2D    | uniform           |  500 3 0.10 | RPW_LMR              | OK              |  0.0363    -     |   0.177    -        0      73
+Suite_Uniform2D    | uniform           |  500 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0372    -     |   0.143    -        0      73
+Suite_Uniform2D    | uniform           |  500 4 0.10 | RPW_Pruned           | OK              |  0.0367    -     |   0.408  82.8%      0     298
+Suite_Uniform2D    | uniform           |  500 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0367    -     |   0.390    -        0     298
+Suite_Uniform2D    | uniform           |  500 4 0.10 | RPW_ICML_PubRepo     | OK              |  0.0367    -     |   1.049    -        -      -1
+Suite_Uniform2D    | uniform           |  500 4 0.10 | RPW_LMR              | OK              |  0.0413    -     |   0.314    -        0     183
+Suite_Uniform2D    | uniform           |  500 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0422    -     |   0.293    -        0     183
+Suite_Uniform2D    | uniform           |  500 4 0.10 | RPW_Pruned           | OK              |  0.0312    -     |   0.310  83.6%      0     275
+Suite_Uniform2D    | uniform           |  500 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0312    -     |   0.337    -        0     275
+Suite_Uniform2D    | uniform           |  500 4 0.10 | RPW_ICML_PubRepo     | OK              |  0.0312    -     |   0.899    -        -      -1
+Suite_Uniform2D    | uniform           |  500 4 0.10 | RPW_LMR              | OK              |  0.0387    -     |   0.154    -        0      79
+Suite_Uniform2D    | uniform           |  500 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0393    -     |   0.148    -        0      79
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_Pruned           | OK              |  0.0230    -     |   0.899   0.6%      0     159
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0230    -     |   0.895    -        0     159
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0230    -     |   1.530    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_LMR              | OK              |  0.0297    -     |   0.599    -        0      64
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0306    -     |   0.588    -        0      64
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_Pruned           | OK              |  0.0213    -     |   0.876   0.5%      0     156
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0213    -     |   0.889    -        0     156
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0213    -     |   1.117    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_LMR              | OK              |  0.0286    -     |   0.580    -        0      59
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0296    -     |   0.542    -        0      59
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_Pruned           | OK              |  0.0244    -     |   0.966   0.6%      0     173
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0244    -     |   0.985    -        0     173
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0244    -     |   1.464    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | RPW_LMR              | OK              |  0.0307    -     |   0.801    -        0      79
+Suite_Uniform2D    | uniform           | 1000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0316    -     |   0.929    -        0      79
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_Pruned           | OK              |  0.0237    -     |   1.387  71.8%      0     194
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0237    -     |   1.057    -        0     194
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0237    -     |   1.638    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_LMR              | OK              |  0.0332    -     |   0.629    -        0      54
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0338    -     |   0.617    -        0      54
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_Pruned           | OK              |  0.0268    -     |   2.104  48.0%      0     280
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0268    -     |   1.474    -        0     280
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0268    -     |   2.553    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_LMR              | OK              |  0.0340    -     |   0.926    -        0     107
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0351    -     |   0.931    -        0     107
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_Pruned           | OK              |  0.0241    -     |   1.321  71.9%      0     193
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0241    -     |   1.009    -        0     193
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0241    -     |   1.597    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | RPW_LMR              | OK              |  0.0334    -     |   0.565    -        0      50
+Suite_Uniform2D    | uniform           | 1000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0340    -     |   0.546    -        0      50
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_Pruned           | OK              |  0.0241    -     |   1.022  89.6%      0     202
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0241    -     |   1.031    -        0     202
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_ICML_PubRepo     | OK              |  0.0241    -     |   1.443    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_LMR              | OK              |  0.0364    -     |   0.688    -        0      65
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0367    -     |   0.680    -        0      65
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_Pruned           | OK              |  0.0257    -     |   1.734  78.0%      0     288
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0257    -     |   1.988    -        0     288
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_ICML_PubRepo     | OK              |  0.0257    -     |   2.131    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_LMR              | OK              |  0.0369    -     |   0.458    -        0      35
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0373    -     |   0.498    -        0      35
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_Pruned           | OK              |  0.0272    -     |   1.878  77.7%      0     290
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0272    -     |   1.631    -        0     290
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_ICML_PubRepo     | OK              |  0.0272    -     |   1.955    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | RPW_LMR              | OK              |  0.0365    -     |   1.037    -        0     115
+Suite_Uniform2D    | uniform           | 1000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0372    -     |   0.983    -        0     115
+Suite_Uniform2D    | uniform           | 1000 3 0.06 | RPW_Pruned           | OK              |  0.0275    -     |   3.284  75.3%      0     608
+Suite_Uniform2D    | uniform           | 1000 3 0.06 | RPW_ICML_Fixed       | OK              |  0.0275    -     |   2.768    -        0     608
+Suite_Uniform2D    | uniform           | 1000 3 0.06 | RPW_ICML_PubRepo     | OK              |  0.0275    -     |   3.903    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 3 0.06 | RPW_LMR              | OK              |  0.0290    -     |   2.335    -        0     470
+Suite_Uniform2D    | uniform           | 1000 3 0.06 | RPW_Pruned           | OK              |  0.0261    -     |   3.694  75.2%      0     637
+Suite_Uniform2D    | uniform           | 1000 3 0.06 | RPW_ICML_Fixed       | OK              |  0.0261    -     |   3.054    -        0     637
+Suite_Uniform2D    | uniform           | 1000 3 0.06 | RPW_ICML_PubRepo     | OK              |  0.0261    -     |   4.198    -        -      -1
+Suite_Uniform2D    | uniform           | 1000 3 0.06 | RPW_LMR              | OK              |  0.0278    -     |   2.030    -        0     298
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | RPW_Pruned           | OK              |  0.0173    -     |   6.645  58.5%      0     182
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0173    -     |   4.250    -        0     182
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0173    -     |   5.345    -        -      -1
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | RPW_LMR              | OK              |  0.0315    -     |   2.073    -        0      43
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0318    -     |   2.062    -        0      43
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | RPW_Pruned           | OK              |  0.0178    -     |   6.144  59.3%      0     191
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0178    -     |   3.988    -        0     191
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0178    -     |   3.496    -        -      -1
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | RPW_LMR              | OK              |  0.0317    -     |   1.741    -        0      37
+Suite_Uniform2D    | uniform           | 2000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0320    -     |   1.801    -        0      37
+Suite_Uniform2D    | uniform           | 2000 4 0.10 | RPW_Pruned           | OK              |  0.0169    -     |   3.741  85.8%      0     161
+Suite_Uniform2D    | uniform           | 2000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0169    -     |   3.618    -        0     161
+Suite_Uniform2D    | uniform           | 2000 4 0.10 | RPW_LMR              | OK              |  0.0362    -     |   1.384    -        0      20
+Suite_Uniform2D    | uniform           | 2000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0364    -     |   1.402    -        0      20
+Suite_Uniform2D    | uniform           | 2000 4 0.10 | RPW_Pruned           | OK              |  0.0189    -     |   4.511  85.9%      0     196
+Suite_Uniform2D    | uniform           | 2000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0189    -     |   4.239    -        0     196
+Suite_Uniform2D    | uniform           | 2000 4 0.10 | RPW_LMR              | OK              |  0.0359    -     |   1.440    -        0      25
+Suite_Uniform2D    | uniform           | 2000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0361    -     |   1.443    -        0      25
+Suite_Normal2D     | normal            |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0651  0.0e+00 |   1.033    -        0       0
+Suite_Normal2D     | normal            |   80 3 0.05 | RPW_Pruned           | OK              |  0.0651  1.3e-05 |   0.044  74.5%      0     336
+Suite_Normal2D     | normal            |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0651  4.9e-07 |   0.028    -        0     360
+Suite_Normal2D     | normal            |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0651  4.9e-07 |   0.073    -        -      -1
+Suite_Normal2D     | normal            |   80 3 0.05 | RPW_LMR              | OK              |  0.0653  1.8e-04 |   0.032    -        0     199
+Suite_Normal2D     | normal            |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0660  8.6e-04 |   0.022    -        0     199
+Suite_Normal2D     | normal            |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0655  0.0e+00 |   1.010    -        0       0
+Suite_Normal2D     | normal            |   80 3 0.05 | RPW_Pruned           | OK              |  0.0655  1.1e-05 |   0.043  77.3%      0     369
+Suite_Normal2D     | normal            |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0655  4.9e-07 |   0.028    -        0     398
+Suite_Normal2D     | normal            |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0655  4.9e-07 |   0.073    -        -      -1
+Suite_Normal2D     | normal            |   80 3 0.05 | RPW_LMR              | OK              |  0.0656  1.4e-04 |   0.032    -        0     174
+Suite_Normal2D     | normal            |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0664  8.5e-04 |   0.019    -        0     174
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_Pruned           | OK              |  0.0223    -     |   0.909   0.2%      0     158
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0223    -     |   0.992    -        0     158
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0223    -     |   1.460    -        -      -1
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_LMR              | OK              |  0.0296    -     |   0.603    -        0      59
+Suite_Normal2D     | normal            | 1000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0306    -     |   0.573    -        0      59
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_Pruned           | OK              |  0.0206    -     |   0.725   0.1%      0     140
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0206    -     |   0.720    -        0     140
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0206    -     |   0.985    -        -      -1
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_LMR              | OK              |  0.0287    -     |   0.476    -        0      47
+Suite_Normal2D     | normal            | 1000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0295    -     |   0.476    -        0      47
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_Pruned           | OK              |  0.0237    -     |   0.889   0.2%      0     167
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0237    -     |   0.918    -        0     167
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0237    -     |   1.450    -        -      -1
+Suite_Normal2D     | normal            | 1000 2 0.10 | RPW_LMR              | OK              |  0.0304    -     |   0.568    -        0      63
+Suite_Normal2D     | normal            | 1000 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0313    -     |   0.549    -        0      63
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_Pruned           | OK              |  0.0235    -     |   1.440  66.0%      0     190
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0235    -     |   1.036    -        0     190
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0235    -     |   1.402    -        -      -1
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_LMR              | OK              |  0.0335    -     |   0.762    -        0      49
+Suite_Normal2D     | normal            | 1000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0340    -     |   0.704    -        0      49
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_Pruned           | OK              |  0.0256    -     |   1.900  40.9%      0     270
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0256    -     |   1.448    -        0     270
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0256    -     |   1.923    -        -      -1
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_LMR              | OK              |  0.0340    -     |   0.740    -        0      80
+Suite_Normal2D     | normal            | 1000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0348    -     |   0.683    -        0      80
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_Pruned           | OK              |  0.0237    -     |   1.430  66.1%      0     195
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0237    -     |   0.944    -        0     195
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0237    -     |   1.346    -        -      -1
+Suite_Normal2D     | normal            | 1000 3 0.10 | RPW_LMR              | OK              |  0.0338    -     |   0.502    -        0      40
+Suite_Normal2D     | normal            | 1000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0344    -     |   0.462    -        0      40
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_Pruned           | OK              |  0.0238    -     |   1.078  87.7%      0     198
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0238    -     |   1.060    -        0     198
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_ICML_PubRepo     | OK              |  0.0238    -     |   1.649    -        -      -1
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_LMR              | OK              |  0.0370    -     |   0.646    -        0      70
+Suite_Normal2D     | normal            | 1000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0373    -     |   0.600    -        0      70
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_Pruned           | OK              |  0.0253    -     |   1.659  73.7%      0     276
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0253    -     |   1.408    -        0     276
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_ICML_PubRepo     | OK              |  0.0253    -     |   1.849    -        -      -1
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_LMR              | OK              |  0.0375    -     |   0.503    -        0      41
+Suite_Normal2D     | normal            | 1000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0380    -     |   0.480    -        0      41
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_Pruned           | OK              |  0.0262    -     |   1.745  73.2%      0     292
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0262    -     |   1.491    -        0     292
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_ICML_PubRepo     | OK              |  0.0262    -     |   2.125    -        -      -1
+Suite_Normal2D     | normal            | 1000 4 0.10 | RPW_LMR              | OK              |  0.0370    -     |   0.865    -        0      96
+Suite_Normal2D     | normal            | 1000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0375    -     |   0.849    -        0      96
+Suite_Normal2D     | normal            | 2000 3 0.10 | RPW_Pruned           | OK              |  0.0171    -     |   6.719  50.3%      0     175
+Suite_Normal2D     | normal            | 2000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0171    -     |   4.072    -        0     175
+Suite_Normal2D     | normal            | 2000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0171    -     |   3.816    -        -      -1
+Suite_Normal2D     | normal            | 2000 3 0.10 | RPW_LMR              | OK              |  0.0317    -     |   2.187    -        0      47
+Suite_Normal2D     | normal            | 2000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0320    -     |   2.149    -        0      47
+Suite_Normal2D     | normal            | 2000 3 0.10 | RPW_Pruned           | OK              |  0.0175    -     |   6.305  51.3%      0     188
+Suite_Normal2D     | normal            | 2000 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0175    -     |   3.901    -        0     188
+Suite_Normal2D     | normal            | 2000 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0175    -     |   3.450    -        -      -1
+Suite_Normal2D     | normal            | 2000 3 0.10 | RPW_LMR              | OK              |  0.0320    -     |   1.925    -        0      49
+Suite_Normal2D     | normal            | 2000 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0323    -     |   1.948    -        0      49
+Suite_Normal2D     | normal            | 2000 4 0.10 | RPW_Pruned           | OK              |  0.0166    -     |   4.481  83.1%      0     164
+Suite_Normal2D     | normal            | 2000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0166    -     |   3.836    -        0     164
+Suite_Normal2D     | normal            | 2000 4 0.10 | RPW_LMR              | OK              |  0.0370    -     |   1.305    -        0      16
+Suite_Normal2D     | normal            | 2000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0372    -     |   1.269    -        0      16
+Suite_Normal2D     | normal            | 2000 4 0.10 | RPW_Pruned           | OK              |  0.0185    -     |   4.145  83.1%      0     184
+Suite_Normal2D     | normal            | 2000 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0185    -     |   3.713    -        0     184
+Suite_Normal2D     | normal            | 2000 4 0.10 | RPW_LMR              | OK              |  0.0364    -     |   1.561    -        0      32
+Suite_Normal2D     | normal            | 2000 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0366    -     |   1.594    -        0      32
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.6285  0.0e+00 |   1.051    -        0       0
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | RPW_Pruned           | OK              |  0.6285  1.2e-05 |   0.065  31.7%      0     704
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.6285  4.1e-09 |   0.092    -        0    1070
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0000  6.3e-01 |   0.027    -        -      -1
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | RPW_LMR              | OK              |  0.6285  1.3e-07 |   0.032    -        0     396
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.6312  2.7e-03 |   0.030    -        0     396
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.6284  0.0e+00 |   1.009    -        0       0
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | RPW_Pruned           | OK              |  0.6284  1.1e-05 |   0.073  31.7%      0     721
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.6284  1.8e-08 |   0.100    -        0    1084
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0000  6.3e-01 |   0.027    -        -      -1
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | RPW_LMR              | OK              |  0.6284  3.2e-07 |   0.051    -        0     393
+Suite_Adversarial  | adv_far_clusters  |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.6310  2.6e-03 |   0.031    -        0     393
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | Exact_RPW_LP         | OK              |  0.6710  0.0e+00 |   0.993    -        0       0
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | RPW_Pruned           | OK              |  0.6710  6.6e-06 |   0.060  43.2%      0     572
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | RPW_ICML_Fixed       | OK              |  0.6710  2.9e-08 |   0.078    -        0    1022
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | RPW_ICML_PubRepo     | TIMEOUT(>60s)   |   nan      -     |  60.000    -        -      -1
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | RPW_LMR              | OK              |  0.6710  4.0e-08 |   0.059    -        0    1054
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | Approx_FixedAlpha_PW | OK              |  0.6772  6.2e-03 |   0.058    -        0    1054
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | Exact_RPW_LP         | OK              |  0.6707  0.0e+00 |   0.996    -        0       0
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | RPW_Pruned           | OK              |  0.6707  6.5e-06 |   0.059  43.2%      0     601
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | RPW_ICML_Fixed       | OK              |  0.6707  7.9e-09 |   0.077    -        0    1051
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | RPW_ICML_PubRepo     | TIMEOUT(>60s)   |   nan      -     |  60.000    -        -      -1
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | RPW_LMR              | OK              |  0.6707  1.6e-08 |   0.077    -        0    1009
+Suite_Adversarial  | adv_far_clusters  |   80 4 0.05 | Approx_FixedAlpha_PW | OK              |  0.6767  6.0e-03 |   0.058    -        0    1009
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0244  0.0e+00 |   0.963    -        0       0
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | RPW_Pruned           | OK              |  0.0250  5.5e-04 |   0.035  82.5%      0       6
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0244  7.4e-09 |   0.012    -        0       4
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0244  7.4e-09 |   0.012    -        -      -1
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | RPW_LMR              | OK              |  0.0244  1.1e-06 |   0.029    -        0      91
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0692  4.5e-02 |   0.016    -        0      91
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0246  0.0e+00 |   0.942    -        0       0
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | RPW_Pruned           | OK              |  0.0250  4.3e-04 |   0.030  83.2%      0       6
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0246  1.6e-08 |   0.012    -        0       4
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0246  1.6e-08 |   0.013    -        -      -1
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | RPW_LMR              | OK              |  0.0246  3.6e-07 |   0.030    -        0      91
+Suite_Adversarial  | adv_tiny_w_star   |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0753  5.1e-02 |   0.014    -        0      91
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | Exact_RPW_LP         | OK              |  0.0250  0.0e+00 |   0.948    -        0       0
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | RPW_Pruned           | OK              |  0.0250  3.6e-05 |   0.030  90.3%      0       6
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | RPW_ICML_Fixed       | OK              |  0.0250  9.2e-08 |   0.012    -        0       4
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | RPW_ICML_PubRepo     | TIMEOUT(>60s)   |   nan      -     |  60.000    -        -      -1
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | RPW_LMR              | OK              |  0.0250  8.8e-08 |   0.029    -        0       3
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | Approx_FixedAlpha_PW | OK              |  0.0000  2.5e-02 |   0.012    -        0       3
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | Exact_RPW_LP         | OK              |  0.0250  0.0e+00 |   0.935    -        0       0
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | RPW_Pruned           | OK              |  0.0250  4.5e-05 |   0.030  90.6%      0       6
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | RPW_ICML_Fixed       | OK              |  0.0250  1.2e-07 |   0.012    -        0       4
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | RPW_ICML_PubRepo     | TIMEOUT(>60s)   |   nan      -     |  60.000    -        -      -1
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | RPW_LMR              | OK              |  0.0250  1.1e-07 |   0.029    -        0       3
+Suite_Adversarial  | adv_tiny_w_star   |   80 4 0.05 | Approx_FixedAlpha_PW | OK              |  0.0000  2.5e-02 |   0.011    -        0       3
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | Exact_RPW_LP         | OK              |  0.1026  0.0e+00 |   0.942    -        0       0
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | RPW_Pruned           | OK              |  0.1026  1.3e-05 |   0.031  62.5%      0       6
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | RPW_ICML_Fixed       | OK              |  0.1026  5.1e-06 |   0.012    -        0       6
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | RPW_ICML_PubRepo     | OK              |  0.1026  5.1e-06 |   0.018    -        -      -1
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | RPW_LMR              | OK              |  0.1026  4.7e-05 |   0.031    -        0       9
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | Approx_FixedAlpha_PW | OK              |  0.1037  1.1e-03 |   0.012    -        0       9
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | Exact_RPW_LP         | OK              |  0.1129  0.0e+00 |   0.936    -        0       0
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | RPW_Pruned           | OK              |  0.1129  2.6e-05 |   0.030  60.9%      0       8
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | RPW_ICML_Fixed       | OK              |  0.1129  6.0e-06 |   0.012    -        0       9
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | RPW_ICML_PubRepo     | OK              |  0.1129  6.0e-06 |   0.016    -        -      -1
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | RPW_LMR              | OK              |  0.1130  8.9e-05 |   0.031    -        0       9
+Suite_Adversarial  | adv_tied_grid     |   80 3 0.20 | Approx_FixedAlpha_PW | OK              |  0.1132  3.0e-04 |   0.012    -        0       9
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.3606  0.0e+00 |   1.414    -        0       0
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | RPW_Pruned           | OK              |  0.3607  2.3e-05 |   0.055  22.4%      0     734
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.3606  4.3e-07 |   0.042    -        0     765
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.3606  4.3e-07 |   0.170    -        -      -1
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | RPW_LMR              | OK              |  0.3608  1.9e-04 |   0.032    -        0     323
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0931  2.7e-01 |   0.021    -        0     323
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.3546  0.0e+00 |   1.330    -        0       0
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | RPW_Pruned           | OK              |  0.3546  3.1e-05 |   0.053  22.3%      0     722
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.3546  3.7e-07 |   0.041    -        0     750
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.3546  3.7e-07 |   0.154    -        -      -1
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | RPW_LMR              | OK              |  0.3549  2.5e-04 |   0.032    -        0     277
+Suite_Adversarial  | adv_bimodal_steep |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0898  2.6e-01 |   0.019    -        0     277
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | RPW_Pruned           | OK              |  0.6284    -     |   8.300  15.9%      0    4680
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | RPW_ICML_Fixed       | OK              |  0.6284    -     |  23.360    -        0   14035
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.6284    -     |  23.219    -        -      -1
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | RPW_LMR              | OK              |  0.6284    -     |   3.722    -        0    1844
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.6284    -     |   3.689    -        0    1844
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | RPW_Pruned           | OK              |  0.6282    -     |   8.647  15.9%      0    4911
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | RPW_ICML_Fixed       | OK              |  0.6282    -     |  23.149    -        0   13740
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.6211    -     |  22.962    -        -      -1
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | RPW_LMR              | OK              |  0.6282    -     |   3.781    -        0    1784
+Suite_Adversarial  | adv_far_clusters  |  600 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.6287    -     |   3.604    -        0    1784
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | RPW_Pruned           | OK              |  0.0250    -     |   0.144  69.2%      0       4
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0237    -     |   0.157    -        0     181
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0237    -     |   0.451    -        -      -1
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | RPW_LMR              | OK              |  0.0243    -     |   0.871    -        0     363
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0328    -     |   0.841    -        0     363
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | RPW_Pruned           | OK              |  0.0250    -     |   0.116  68.5%      0       4
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0236    -     |   0.153    -        0     183
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0236    -     |   0.578    -        -      -1
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | RPW_LMR              | OK              |  0.0243    -     |   1.029    -        0     400
+Suite_Adversarial  | adv_tiny_w_star   |  600 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0318    -     |   1.032    -        0     400
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | RPW_Pruned           | OK              |  0.0471    -     |   0.130  77.5%      0       4
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0471    -     |   0.116    -        0       4
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0471    -     |   0.225    -        -      -1
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | RPW_LMR              | OK              |  0.0522    -     |   0.139    -        0       7
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0596    -     |   0.088    -        0       7
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | RPW_Pruned           | OK              |  0.0633    -     |   0.149  61.4%      0       6
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0633    -     |   0.157    -        0       6
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0633    -     |   0.310    -        -      -1
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | RPW_LMR              | OK              |  0.0667    -     |   0.132    -        0      10
+Suite_Adversarial  | adv_tied_grid     |  600 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0712    -     |   0.127    -        0      10
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | RPW_Pruned           | OK              |  0.3590    -     |  19.424  10.5%      0   16648
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | RPW_ICML_Fixed       | OK              |  0.3590    -     |  27.147    -        0   17843
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.3591    -     |  23.095    -        -      -1
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | RPW_LMR              | OK              |  0.3594    -     |   1.506    -        0    1249
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0901    -     |   1.444    -        0    1249
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | RPW_Pruned           | OK              |  0.3593    -     |  18.063  10.5%      0   15945
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | RPW_ICML_Fixed       | OK              |  0.3593    -     |  26.291    -        0   16968
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.3593    -     |  26.946    -        -      -1
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | RPW_LMR              | OK              |  0.3596    -     |   1.478    -        0    1205
+Suite_Adversarial  | adv_bimodal_steep |  600 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0902    -     |   1.432    -        0    1205
+Suite_MNIST        | mnist_same        |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0901  0.0e+00 |   1.152    -        0       0
+Suite_MNIST        | mnist_same        |   80 3 0.05 | RPW_Pruned           | OK              |  0.0902  1.6e-05 |   0.046  42.7%      0     407
+Suite_MNIST        | mnist_same        |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0901  1.8e-07 |   0.033    -        0     441
+Suite_MNIST        | mnist_same        |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0901  1.8e-07 |   0.115    -        -      -1
+Suite_MNIST        | mnist_same        |   80 3 0.05 | RPW_LMR              | OK              |  0.0907  5.4e-04 |   0.040    -        0     181
+Suite_MNIST        | mnist_same        |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0918  1.6e-03 |   0.022    -        0     181
+Suite_MNIST        | mnist_same        |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0716  0.0e+00 |   1.142    -        0       0
+Suite_MNIST        | mnist_same        |   80 3 0.05 | RPW_Pruned           | OK              |  0.0716  9.8e-06 |   0.042  63.5%      0     339
+Suite_MNIST        | mnist_same        |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0716  3.7e-07 |   0.026    -        0     364
+Suite_MNIST        | mnist_same        |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0716  3.7e-07 |   0.074    -        -      -1
+Suite_MNIST        | mnist_same        |   80 3 0.05 | RPW_LMR              | OK              |  0.0722  5.4e-04 |   0.029    -        0     224
+Suite_MNIST        | mnist_same        |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0756  4.0e-03 |   0.022    -        0     224
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0895  0.0e+00 |   1.151    -        0       0
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | RPW_Pruned           | OK              |  0.0895  1.6e-05 |   0.047  45.5%      0     430
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0895  2.4e-07 |   0.027    -        0     473
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0895  2.4e-07 |   0.084    -        -      -1
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | RPW_LMR              | OK              |  0.0899  4.4e-04 |   0.032    -        0     188
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0904  9.5e-04 |   0.016    -        0     188
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.1023  0.0e+00 |   1.208    -        0       0
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | RPW_Pruned           | OK              |  0.1023  1.3e-05 |   0.052  44.1%      0     479
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.1023  1.7e-07 |   0.037    -        0     525
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.1023  1.7e-07 |   0.131    -        -      -1
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | RPW_LMR              | OK              |  0.1026  2.6e-04 |   0.030    -        0     285
+Suite_MNIST        | mnist_diff        |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.1033  9.7e-04 |   0.026    -        0     285
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.0876  0.0e+00 |   1.163    -        0       0
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | RPW_Pruned           | OK              |  0.0877  1.7e-05 |   0.047  48.5%      0     415
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.0876  2.4e-07 |   0.032    -        0     452
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.0876  2.4e-07 |   0.111    -        -      -1
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | RPW_LMR              | OK              |  0.0879  2.2e-04 |   0.032    -        0     217
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.0880  3.2e-04 |   0.021    -        0     217
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | Exact_RPW_LP         | OK              |  0.1012  0.0e+00 |   1.186    -        0       0
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | RPW_Pruned           | OK              |  0.1012  9.9e-06 |   0.045  50.3%      0     466
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | RPW_ICML_Fixed       | OK              |  0.1012  1.7e-07 |   0.031    -        0     500
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | RPW_ICML_PubRepo     | OK              |  0.1012  1.7e-07 |   0.102    -        -      -1
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | RPW_LMR              | OK              |  0.1013  1.0e-04 |   0.031    -        0     372
+Suite_MNIST        | mnist_outlier     |   80 3 0.05 | Approx_FixedAlpha_PW | OK              |  0.1021  9.3e-04 |   0.027    -        0     372
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | RPW_Pruned           | OK              |  0.0542    -     |   0.965   0.0%      0     571
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0542    -     |   0.972    -        0     571
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0542    -     |   1.514    -        -      -1
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | RPW_LMR              | OK              |  0.0598    -     |   0.188    -        0      38
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0610    -     |   0.175    -        0      38
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | RPW_Pruned           | OK              |  0.0537    -     |   1.111   0.0%      0     556
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | RPW_ICML_Fixed       | OK              |  0.0537    -     |   1.106    -        0     556
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | RPW_ICML_PubRepo     | OK              |  0.0537    -     |   1.647    -        -      -1
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | RPW_LMR              | OK              |  0.0593    -     |   0.244    -        0      42
+Suite_MNIST        | mnist_diff        |  600 2 0.10 | Approx_FixedAlpha_PW | OK              |  0.0604    -     |   0.203    -        0      42
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | RPW_Pruned           | OK              |  0.0448    -     |   9.256  26.1%      0    2514
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0448    -     |   6.027    -        0    2514
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0449    -     |   3.188    -        -      -1
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | RPW_LMR              | OK              |  0.0572    -     |   0.229    -        0      35
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0589    -     |   0.191    -        0      35
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | RPW_Pruned           | OK              |  0.0828    -     |  10.162  12.6%      0    4852
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0828    -     |   6.491    -        0    4852
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0829    -     |   4.882    -        -      -1
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | RPW_LMR              | OK              |  0.0871    -     |   0.265    -        0      77
+Suite_MNIST        | mnist_diff        |  600 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0881    -     |   0.265    -        0      77
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | RPW_Pruned           | OK              |  0.0431    -     |   0.907  58.3%      0     379
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0431    -     |   0.682    -        0     379
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | RPW_ICML_PubRepo     | SKIP(32b_OVF)   |   nan      -     |   0.000    -        -      -1
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | RPW_LMR              | OK              |  0.0573    -     |   0.212    -        0      36
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0580    -     |   0.197    -        0      36
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | RPW_Pruned           | OK              |  0.0611    -     |   1.773  43.0%      0     760
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0611    -     |   1.459    -        0     760
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | RPW_ICML_PubRepo     | SKIP(32b_OVF)   |   nan      -     |   0.000    -        -      -1
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | RPW_LMR              | OK              |  0.0682    -     |   0.240    -        0      59
+Suite_MNIST        | mnist_diff        |  600 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0691    -     |   0.230    -        0      59
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | RPW_Pruned           | OK              |  0.0549    -     |  53.183  12.5%      0    3898
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0549    -     |  41.051    -        0    3898
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0552    -     |  17.658    -        -      -1
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | RPW_LMR              | OK              |  0.0643    -     |   1.338    -        0      81
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0663    -     |   1.359    -        0      81
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | RPW_Pruned           | OK              |  0.0524    -     |  31.424  11.8%      0    3249
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | RPW_ICML_Fixed       | OK              |  0.0524    -     |  23.044    -        0    3249
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | RPW_ICML_PubRepo     | OK              |  0.0524    -     |  11.104    -        -      -1
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | RPW_LMR              | OK              |  0.0585    -     |   0.685    -        0      42
+Suite_MNIST        | mnist_diff        | 1200 3 0.10 | Approx_FixedAlpha_PW | OK              |  0.0594    -     |   0.709    -        0      42
+Suite_MNIST        | mnist_diff        | 1200 4 0.10 | RPW_Pruned           | OK              |  0.0655    -     |  11.100  34.7%      0    1216
+Suite_MNIST        | mnist_diff        | 1200 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0655    -     |   8.697    -        0    1216
+Suite_MNIST        | mnist_diff        | 1200 4 0.10 | RPW_LMR              | OK              |  0.0703    -     |   1.230    -        0      86
+Suite_MNIST        | mnist_diff        | 1200 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0711    -     |   1.268    -        0      86
+Suite_MNIST        | mnist_diff        | 1200 4 0.10 | RPW_Pruned           | OK              |  0.0521    -     |  11.952  32.4%      0     873
+Suite_MNIST        | mnist_diff        | 1200 4 0.10 | RPW_ICML_Fixed       | OK              |  0.0521    -     |   8.944    -        0     873
+Suite_MNIST        | mnist_diff        | 1200 4 0.10 | RPW_LMR              | OK              |  0.0595    -     |   0.973    -        0      64
+Suite_MNIST        | mnist_diff        | 1200 4 0.10 | Approx_FixedAlpha_PW | OK              |  0.0604    -     |   0.973    -        0      64
+[2026-12-06 09:07:20] === DONE (0): Exp 2/5: Extended Suites (Uniform2D, Normal2D, Adversarial, MNIST) ===
+[2026-12-06 09:07:21] === START: Exp 3/5: Exponent Scaling Limit Suites (SuiteP1, SuiteP2, SuiteP3) ===
+[2026-12-06 09:07:21] CMD: python -u experiments/exp_p_scaling_limit.py --suite all --heap=-Xmx12g
+[PubRepo] Verified immutable publication snapshot: C:\Users\15024\Documents\FasterRPW-pub @ aa7947f (v1.0-icml2025-pub)
+=== Running SuiteP1_HalfSpaceComparison ===
+Dataset=half_space | n=[500, 1000, 2000] | p=2..10 | delta=0.1 | trials=2 | fixed_timeout=300.0s
+Writing results to: results/exp_p_scaling_limit_SuiteP1_HalfSpaceComparison_2026-12-06-09-07.csv
+
+    n  p tr | Method             | Status             |   w_hat |  Wall(s)  Java(s) Prune% BigInt  JVM(MB)
+----------------------------------------------------------------------------------------------------------
+  500  2  0 | RPW_Pruned         | OK                 |  0.2310 |    5.455    5.369   2.6%   0/10    104.5
+  500  2  0 | RPW_ICML_Fixed     | OK                 |  0.2310 |    3.649    3.585   0.0%   0/10     63.1
+  500  2  0 | RPW_ICML_PubRepo   | OK                 |  0.2310 |    4.355    4.066   0.0%      -      0.0
+  500  2  0 | RPW_LMR            | OK                 |  0.2312 |    2.272    2.220   0.0%    0/1    114.4
+  500  3  0 | RPW_Pruned         | OK                 |  0.2384 |    4.399    4.345  17.8%   0/10     74.9
+  500  3  0 | RPW_ICML_Fixed     | OK                 |  0.2384 |    4.029    3.963   0.0%   0/10     64.0
+  500  3  0 | RPW_ICML_PubRepo   | OK                 |  0.2384 |    3.544    3.408   0.0%      -      0.0
+  500  3  0 | RPW_LMR            | OK                 |  0.2384 |    6.333    6.281   0.0%    0/1    177.1
+  500  4  0 | RPW_Pruned         | OK                 |  0.2424 |    4.428    4.357  33.2%   0/10     72.5
+  500  4  0 | RPW_ICML_Fixed     | OK                 |  0.2424 |    4.203    4.105   0.0%   0/10     64.5
+  500  4  0 | RPW_ICML_PubRepo   | OK                 |  0.2424 |    3.893    3.801   0.0%      -      0.0
+  500  4  0 | RPW_LMR            | OK                 |  0.2424 |   16.350   16.299   0.0%    0/1    268.7

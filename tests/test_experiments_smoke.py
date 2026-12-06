@@ -1,4 +1,25 @@
 """
+================================================================================
+FILE: tests/test_experiments_smoke.py
+PURPOSE:
+  End-to-end smoke test suite verifying CLI registration (--list-suites) and fast execution across all experiment modules (benchmark_icml_repro, benchmark_extended_suites, exp_p_scaling_limit, exp_dimension_scaling, exp_large_n_scaling).
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - experiments/benchmark_icml_repro.py
+  - experiments/benchmark_extended_suites.py
+  - experiments/exp_p_scaling_limit.py
+  - experiments/exp_dimension_scaling.py
+  - experiments/exp_large_n_scaling.py
+- experiments/exp_k_sensitivity.py
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - CONTRIBUTING.md
+
+ENTRY POINT / MAIN API:
+  test_list_suites_and_smoke_runs() -> Runnable via pytest -s tests/test_experiments_smoke.py or python -u tests/test_experiments_smoke.py.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 End-to-end smoke test and delta-tolerance audit across all 4 benchmark suites:
   1. experiments/benchmark_icml_repro.py
   2. experiments/benchmark_extended_suites.py
@@ -198,6 +219,67 @@ def test_all_experiments_smoke(heap="-Xmx12g"):
         finally:
             m_dim.SUITES.clear()
             m_dim.SUITES.update(orig_dim)
+
+        # 5. exp_k_sensitivity.py
+        m_ksens = importlib.import_module("exp_k_sensitivity")
+        ksens_csv = os.path.join(tmp_dir, "smoke_k_sensitivity.csv")
+        old_argv = sys.argv
+        sys.argv = [
+            "exp_k_sensitivity.py",
+            "--suite", "smoke",
+            f"--heap={heap}",
+            "--out", ksens_csv,
+        ]
+        try:
+            m_ksens.main()
+        finally:
+            sys.argv = old_argv
+
+        # 6. exp_large_n_scaling.py (clamped to first config at max_n=250)
+        m_largen = importlib.import_module("exp_large_n_scaling")
+        orig_largen = copy.deepcopy(m_largen.SUITES)
+        try:
+            m_largen.SUITES["SuiteLargeN_Local"]["configs"] = [
+                m_largen.SUITES["SuiteLargeN_Local"]["configs"][0]
+            ]
+            largen_csv = os.path.join(tmp_dir, "smoke_large_n.csv")
+            old_argv = sys.argv
+            sys.argv = [
+                "exp_large_n_scaling.py",
+                "--suite", "local",
+                "--max-n", "250",
+                f"--heap={heap}",
+                "--out", largen_csv,
+            ]
+            try:
+                m_largen.main()
+            finally:
+                sys.argv = old_argv
+        finally:
+            m_largen.SUITES.clear()
+            m_largen.SUITES.update(orig_largen)
+
+        # 7. Plotting scripts smoke verification (Agg backend, output to tmp_dir)
+        os.environ["MPLBACKEND"] = "Agg"
+        figs_dir = os.path.join(tmp_dir, "figures")
+        os.makedirs(figs_dir, exist_ok=True)
+
+        plot_runs = [
+            ("plot_benchmark_repro", ["plot_benchmark_repro.py", repro_csv]),
+            ("plot_dimension_scaling", ["plot_dimension_scaling.py", "--input", os.path.join(tmp_dir, "smoke_dim_SuiteD1_AmbientConcentration.csv"), "--figures-dir", figs_dir]),
+            ("plot_p_scaling_limit", ["plot_p_scaling_limit.py", "--input", os.path.join(tmp_dir, "smoke_pscale_SuiteP1_UniformComparison.csv"), "--figures-dir", figs_dir]),
+            ("plot_k_sensitivity", ["plot_k_sensitivity.py", "--csv", ksens_csv, "--out", os.path.join(figs_dir, "fig_k_sensitivity.png")]),
+            ("plot_transport_visuals", ["plot_transport_visuals.py", "--out-dir", figs_dir, f"--heap={heap}"]),
+        ]
+        for mod_name, argv_list in plot_runs:
+            mod = importlib.import_module(mod_name)
+            old_argv = sys.argv
+            sys.argv = argv_list
+            try:
+                mod.main()
+            finally:
+                sys.argv = old_argv
+            print(f"[PASS] {mod_name}.py rendered cleanly")
 
         # Verify zero unexpected status codes across all generated smoke CSVs
         csv_files = sorted(glob.glob(os.path.join(tmp_dir, "smoke_*.csv")))

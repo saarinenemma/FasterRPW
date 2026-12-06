@@ -1,4 +1,20 @@
 """
+================================================================================
+FILE: experiments/plot_dimension_scaling.py
+PURPOSE:
+  Generates figures from exp_dimension_scaling.py CSV outputs illustrating distance concentration in high ambient d, pruning preservation on low-dimensional manifolds, and outlier filtering.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - experiments/exp_dimension_scaling.py
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - None (top-level CLI / standalone entry point)
+
+ENTRY POINT / MAIN API:
+  main() -> CLI args: --csv / --out-dir to load dimension-scaling CSVs and render PDF/PNG plots.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 experiments/plot_dimension_scaling.py
 
 Generates publication-ready dimension-scaling figures (results/figures/) and

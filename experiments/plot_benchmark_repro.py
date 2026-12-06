@@ -1,4 +1,21 @@
 """
+================================================================================
+FILE: experiments/plot_benchmark_repro.py
+PURPOSE:
+  Generates publication-ready figures from CSV outputs produced by benchmark_icml_repro.py and benchmark_extended_suites.py (runtime vs n, runtime vs p, error vs delta, and pruning savings).
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - experiments/benchmark_icml_repro.py
+  - experiments/benchmark_extended_suites.py
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - None (top-level CLI / standalone entry point)
+
+ENTRY POINT / MAIN API:
+  main() -> CLI args: --csv / --out-dir to load benchmark CSVs and render PDF/PNG plots.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 plot_benchmark_repro.py
 Generates publication-ready figures (PNG + PDF) and LaTeX/Markdown tables
 from results/benchmark_icml_repro_*.csv.

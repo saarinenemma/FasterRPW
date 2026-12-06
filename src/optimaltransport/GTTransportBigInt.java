@@ -1,3 +1,20 @@
+/*
+================================================================================
+FILE: src/optimaltransport/GTTransportBigInt.java
+PURPOSE:
+  Arbitrary-precision BigInteger fallback implementation of the Gabow-Tarjan scaling min-cost partial matching solver, preventing 64-bit integer overflow when exponent p or scaling factor (n/delta)^p is large.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - None (leaf module)
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - src/optimaltransport/Mapping.java
+
+ENTRY POINT / MAIN API:
+  GTTransportBigInt(int n, BigInteger[] supplyA, BigInteger[] demandB, BigInteger[][] cost, BigInteger maxAllowedCost, boolean enablePruning) / boolean solve(BigInteger targetFlow) -> Exact arbitrary-precision min-cost partial matching.
+================================================================================
+*/
+
 package optimaltransport;
 
 import java.math.BigDecimal;
@@ -25,9 +42,55 @@ public class GTTransportBigInt {
         private int iterations;
         private int APLengths;
         private ArrayList<ArrayList<Object>> APinfo;
+        private boolean recordPlan = false;
+        private ArrayList<int[]> apPaths;
         private ArrayList<int[]> defInfo = new ArrayList<int[]>();
         private int[][] finalCapacity;
         private int[] stopStep = new int[6];
+
+        public double[][] getAPPathsUpTo(int apStep, double frac, double s1) {
+                if (!recordPlan || apPaths == null || apPaths.isEmpty() || apStep < 0) {
+                        return new double[0][0];
+                }
+                int limit = Math.min(apStep, apPaths.size() - 1);
+                double[][] out = new double[limit + 1][];
+                for (int idx = 0; idx <= limit; idx++) {
+                        int[] rec = apPaths.get(idx);
+                        double stepMass = (idx == limit ? frac * rec[0] : (double) rec[0]) / s1;
+                        double[] row = new double[rec.length];
+                        row[0] = stepMass;
+                        for (int j = 1; j < rec.length; j++) {
+                                row[j] = (double) rec[j];
+                        }
+                        out[idx] = row;
+                }
+                return out;
+        }
+
+        public double[][] getFlowAtStep(int apStep, double frac, double s1) {
+                double[][] flow = new double[n][n];
+                if (!recordPlan || apPaths == null || apPaths.isEmpty() || apStep < 0) {
+                        return flow;
+                }
+                int limit = Math.min(apStep, apPaths.size() - 1);
+                for (int idx = 0; idx <= limit; idx++) {
+                        int[] rec = apPaths.get(idx);
+                        double stepMass = (idx == limit ? frac * rec[0] : (double) rec[0]) / s1;
+                        if (stepMass <= 0.0) {
+                                continue;
+                        }
+                        for (int j = 1; j < rec.length - 1; j++) {
+                                int u = rec[j];
+                                int v = rec[j + 1];
+                                if (u >= n) {
+                                        flow[u - n][v] -= stepMass;
+                                } else {
+                                        flow[v - n][u] += stepMass;
+                                }
+                        }
+                }
+                return flow;
+        }
 
         public int[][] getSolution() {
                 return finalCapacity;
@@ -77,6 +140,14 @@ public class GTTransportBigInt {
         }
 
         public GTTransportBigInt(BigInteger[][] C, boolean[][] prunedABIn, int[] supplies, int[] demands, int n, int max_iters, double s1, double s2, int p, boolean check) {
+                this(C, prunedABIn, supplies, demands, n, max_iters, s1, s2, p, check, false);
+        }
+
+        public GTTransportBigInt(BigInteger[][] C, boolean[][] prunedABIn, int[] supplies, int[] demands, int n, int max_iters, double s1, double s2, int p, boolean check, boolean recordPlan) {
+                this.recordPlan = recordPlan;
+                if (recordPlan) {
+                        this.apPaths = new ArrayList<int[]>();
+                }
                 long startTime = System.currentTimeMillis();
                 this.n = n;
 
@@ -265,6 +336,14 @@ public class GTTransportBigInt {
                                                 temp.add((long) beta);
                                                 temp.add(APnetcost);
                                                 APinfo.add(temp);
+                                                if (recordPlan) {
+                                                        int[] rec = new int[ap.size() + 1];
+                                                        rec[0] = beta;
+                                                        for (int j = 0; j < ap.size(); j++) {
+                                                                rec[j + 1] = ap.get(j);
+                                                        }
+                                                        apPaths.add(rec);
+                                                }
 
                                                 curTransposed += Long.valueOf(beta);
                                                 curCost = curCost.add(APnetcost);

@@ -1,4 +1,0 @@
-jpype1
-numpy
-scipy
-torch

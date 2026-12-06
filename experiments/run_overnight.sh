@@ -16,7 +16,7 @@ LOG_FILE="results/logs/overnight_${STAMP}.log"
 mkdir -p results/logs
 
 log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" \vert{} tee -a "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
 }
 
 run_step() {
@@ -24,17 +24,17 @@ run_step() {
     shift
     log "=== START: $name ==="
     log "CMD: $*"
-    "$@" 2>&1 \vert{} tee -a "$LOG_FILE"
+    "$@" 2>&1 | tee -a "$LOG_FILE"
     local rc=${PIPESTATUS[0]}
     if [ "$rc" -ne 0 ]; then
-        log "!!! FAILED ($rc):$name !!!"
+        log "!!! FAILED ($rc): $name !!!"
     else
         log "=== DONE (0): $name ==="
     fi
     return "$rc"
 }
 
-log "Overnight batch started | JVM_HEAP=$JVM_HEAP \vert{} Log=$LOG_FILE"
+log "Overnight batch started | JVM_HEAP=$JVM_HEAP | Log=$LOG_FILE"
 
 # ---------------------------------------------------------------------------
 # PHASE 1: Fail-Fast Canary Checks (~1 min)

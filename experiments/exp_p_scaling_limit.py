@@ -1,4 +1,27 @@
 """
+================================================================================
+FILE: experiments/exp_p_scaling_limit.py
+PURPOSE:
+  Exponent scaling and 64-bit overflow / BigInteger fallback benchmark (SuiteP1_HalfSpaceComparison, SuiteP1_UniformComparison, SuiteP2_UniformHighP, SuiteP2_HalfSpaceHighP, SuiteP3_FixedVsPruned) across p=1..32.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/faster_rpw/__init__.py
+  - src/faster_rpw/solver.py
+  - experiments/_exp_utils.py
+  - src/optimaltransport/Mapping.java
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - experiments/plot_p_scaling_limit.py
+  - experiments/run_overnight.sh
+  - experiments/jobs/local_3_p_scaling.sh
+  - experiments/jobs/arc_3_p_scaling.sbatch
+  - tests/test_experiments_smoke.py
+
+ENTRY POINT / MAIN API:
+  main() -> CLI args: --suite [p1|p1-uniform|p2|p2-halfspace|p3|all], --list-suites, --heap, --pub-dir, --pub-timeout, --fixed-timeout, --out.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 exp_p_scaling_limit.py
 Modular p-scaling benchmark suites for (p, k)-RPW solvers:
 
@@ -28,6 +51,7 @@ Usage:
 """
 
 import os
+from experiments._exp_utils import get_python_rss_mb, resolve_suite_names as _resolve_suites
 import sys
 import csv
 import json
@@ -117,29 +141,7 @@ SUITES = {
 
 
 def resolve_suite_names(requested):
-    if not requested:
-        return ["SuiteP1_HalfSpaceComparison"]
-    alias_map = {}
-    for canonical, cfg in SUITES.items():
-        alias_map[canonical.lower()] = canonical
-        for al in cfg["aliases"]:
-            alias_map[al.lower()] = canonical
-
-    resolved = []
-    for name in requested:
-        key = name.strip().lower()
-        if key == "all":
-            for canonical in SUITES:
-                if canonical not in resolved:
-                    resolved.append(canonical)
-        elif key in alias_map:
-            canonical = alias_map[key]
-            if canonical not in resolved:
-                resolved.append(canonical)
-        else:
-            valid = ", ".join(list(SUITES.keys()) + ["all"])
-            raise ValueError(f"Unknown suite '{name}'. Valid options: {valid}")
-    return resolved
+    return _resolve_suites(SUITES, requested)
 
 
 def parse_args():
@@ -237,13 +239,6 @@ def ensure_pub_snapshot(pub_repo_dir, tag=PUB_TAG, expected_sha=PUB_COMMIT_SHA):
     return abs_pub_dir
 
 
-def get_python_rss_mb():
-    if resource is not None:
-        try:
-            rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            return rss / (1024.0 * 1024.0) if sys.platform == "darwin" else rss / 1024.0
-        except Exception:
-            return 0.0
     if sys.platform == "win32":
         try:
             class PROCESS_MEMORY_COUNTERS(ctypes.Structure):

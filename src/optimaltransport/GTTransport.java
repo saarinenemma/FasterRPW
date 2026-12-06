@@ -1,3 +1,20 @@
+/*
+================================================================================
+FILE: src/optimaltransport/GTTransport.java
+PURPOSE:
+  64-bit long-integer implementation of the Gabow-Tarjan scaling min-cost partial matching solver with optional threshold-based cost-matrix pruning for candidate threshold guesses.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - None (leaf module)
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - src/optimaltransport/Mapping.java
+
+ENTRY POINT / MAIN API:
+  GTTransport(int n, long[] supplyA, long[] demandB, long[][] cost, long maxAllowedCost, boolean enablePruning) / boolean solve(long targetFlow) -> Solves min-cost partial bipartite matching under 64-bit integer arithmetic.
+================================================================================
+*/
+
 package optimaltransport;
 
 import java.util.ArrayList;
@@ -24,6 +41,8 @@ public class GTTransport {
         private int iterations;
         private int APLengths;
         private ArrayList<ArrayList<Long>> APinfo;
+        private boolean recordPlan = false;
+        private ArrayList<int[]> apPaths;
         private ArrayList<int[]> defInfo = new ArrayList<int[]>();
         private ArrayList<long[]> dualInfo = new ArrayList<long[]>();
 
@@ -33,6 +52,50 @@ public class GTTransport {
         private int[][] finalCapacity;
         private int[] stopStep = new int[6];
         private int[] logRatio;
+
+        public double[][] getAPPathsUpTo(int apStep, double frac, double s1) {
+                if (!recordPlan || apPaths == null || apPaths.isEmpty() || apStep < 0) {
+                        return new double[0][0];
+                }
+                int limit = Math.min(apStep, apPaths.size() - 1);
+                double[][] out = new double[limit + 1][];
+                for (int idx = 0; idx <= limit; idx++) {
+                        int[] rec = apPaths.get(idx);
+                        double stepMass = (idx == limit ? frac * rec[0] : (double) rec[0]) / s1;
+                        double[] row = new double[rec.length];
+                        row[0] = stepMass;
+                        for (int j = 1; j < rec.length; j++) {
+                                row[j] = (double) rec[j];
+                        }
+                        out[idx] = row;
+                }
+                return out;
+        }
+
+        public double[][] getFlowAtStep(int apStep, double frac, double s1) {
+                double[][] flow = new double[n][n];
+                if (!recordPlan || apPaths == null || apPaths.isEmpty() || apStep < 0) {
+                        return flow;
+                }
+                int limit = Math.min(apStep, apPaths.size() - 1);
+                for (int idx = 0; idx <= limit; idx++) {
+                        int[] rec = apPaths.get(idx);
+                        double stepMass = (idx == limit ? frac * rec[0] : (double) rec[0]) / s1;
+                        if (stepMass <= 0.0) {
+                                continue;
+                        }
+                        for (int j = 1; j < rec.length - 1; j++) {
+                                int u = rec[j];
+                                int v = rec[j + 1];
+                                if (u >= n) {
+                                        flow[u - n][v] -= stepMass;
+                                } else {
+                                        flow[v - n][u] += stepMass;
+                                }
+                        }
+                }
+                return flow;
+        }
 
         public int[][] getSolution() {
                 return finalCapacity;
@@ -93,6 +156,14 @@ public class GTTransport {
         }
 
         public GTTransport(long[][] C, boolean[][] prunedABIn, int[] supplies, int[] demands, int n, int max_iters, double s1, double s2, int p, boolean check) {
+                this(C, prunedABIn, supplies, demands, n, max_iters, s1, s2, p, check, false);
+        }
+
+        public GTTransport(long[][] C, boolean[][] prunedABIn, int[] supplies, int[] demands, int n, int max_iters, double s1, double s2, int p, boolean check, boolean recordPlan) {
+                this.recordPlan = recordPlan;
+                if (recordPlan) {
+                        this.apPaths = new ArrayList<int[]>();
+                }
                 long startTime = System.currentTimeMillis();
                 this.n = n;
                 Long[] logPoint = new Long[6];
@@ -272,6 +343,14 @@ public class GTTransport {
                                                 temp.add((long) ap.get(0));
                                                 temp.add(distAF);
                                                 APinfo.add(temp);
+                                                if (recordPlan) {
+                                                        int[] rec = new int[ap.size() + 1];
+                                                        rec[0] = beta;
+                                                        for (int j = 0; j < ap.size(); j++) {
+                                                                rec[j + 1] = ap.get(j);
+                                                        }
+                                                        apPaths.add(rec);
+                                                }
 
                                                 curTransposed += Long.valueOf(beta);
                                                 curCost += APnetcost;

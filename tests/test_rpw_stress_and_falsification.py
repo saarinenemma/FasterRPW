@@ -1,4 +1,22 @@
 """
+================================================================================
+FILE: tests/test_rpw_stress_and_falsification.py
+PURPOSE:
+  Adversarial stress and falsification test suite probing extreme delta, high p, degenerate cost matrices, BigInt boundaries, and pruning invariants.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/faster_rpw/__init__.py
+  - src/faster_rpw/solver.py
+  - src/optimaltransport/Mapping.java
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - None (top-level CLI / standalone entry point)
+
+ENTRY POINT / MAIN API:
+  Runnable via pytest -s tests/test_rpw_stress_and_falsification.py or python -u tests/test_rpw_stress_and_falsification.py.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 tests/test_rpw_stress_and_falsification.py
 Permanent regression, adversarial stress, and falsification suite for:
   - RPW_ICML   (RPW-fixed: long fast-path + automatic BigInteger fallback)

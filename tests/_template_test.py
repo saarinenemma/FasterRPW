@@ -1,4 +1,21 @@
 """
+================================================================================
+FILE: tests/_template_test.py
+PURPOSE:
+  Canonical boilerplate template for pytest / standalone test files verifying solver accuracy against Exact_RPW_LP within delta + 1/n + 1e-6 tolerance.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/faster_rpw/__init__.py
+  - src/faster_rpw/solver.py
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - CONTRIBUTING.md
+
+ENTRY POINT / MAIN API:
+  run_all_tests() / test_sample_oracle_agreement() -> Runnable via pytest -s tests/_template_test.py or python -u tests/_template_test.py.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 tests/_template_test.py
 Copy to tests/test_<feature>.py when adding a new unit, stress, or oracle audit test.
 Note: Leading underscore keeps pytest from collecting this template directly.

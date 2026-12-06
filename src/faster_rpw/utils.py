@@ -1,3 +1,21 @@
+"""
+================================================================================
+FILE: src/faster_rpw/utils.py
+PURPOSE:
+  Shared utility functions for dataset generation, cost-matrix construction, and input normalization across faster_rpw solvers and benchmarks.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - None (leaf module)
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - src/faster_rpw/__init__.py
+  - experiments/runner.py
+
+ENTRY POINT / MAIN API:
+  Helper utilities imported by faster_rpw package modules.
+================================================================================
+"""
+
 import numpy as np
 import math
 from math import sqrt

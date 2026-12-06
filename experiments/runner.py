@@ -1,3 +1,22 @@
+"""
+================================================================================
+FILE: experiments/runner.py
+PURPOSE:
+  Lightweight CLI runner for executing single ad-hoc RPW experiment configurations directly from command-line positional parameters.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/faster_rpw/__init__.py
+  - src/faster_rpw/solver.py
+  - src/faster_rpw/utils.py
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - None (top-level CLI / standalone entry point)
+
+ENTRY POINT / MAIN API:
+  main() -> Parses CLI experiment parameters and invokes RPW solver routines.
+================================================================================
+"""
+
 import random
 from scipy.stats import truncnorm
 import numpy as np

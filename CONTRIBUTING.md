@@ -15,7 +15,21 @@ This guide defines the architectural contracts, naming standards, and build/test
 
 ---
 
-## 2. Java Build & Rebuild Workflow
+## 2. Standardized File Documentation Header (All Code, Test, Experiment & Plot Files)
+
+Every `.py` and `.java` file in `src/`, `experiments/`, and `tests/` **must** begin with a structured text-only documentation header (`"""..."""` in Python, `/* ... */` in Java) so humans and AI agents can immediately assess downstream impact before making edits. The header must include:
+
+1. **`FILE:`** — Repository-relative path.
+2. **`PURPOSE:`** — Concise prose description of the module and its architectural role.
+3. **`INTERNAL DEPENDENCIES:`** — All internal repo files imported, wrapped, or read by this file.
+4. **`REFERENCED BY:`** — All internal repo files (including `.sh`/`.sbatch` runners, plotting scripts, and tests) that import, call, or depend on this file.
+5. **`ENTRY POINT / MAIN API:`** — Signature and parameter documentation for `main()` or primary exported classes/functions.
+
+When adding a new file or adding an import between existing files, update the `INTERNAL DEPENDENCIES` and `REFERENCED BY` lists in both affected files.
+
+---
+
+## 3. Java Build & Rebuild Workflow
 
 Whenever you modify any file in `src/optimaltransport/*.java`, recompile and repackage `src/faster_rpw/optimaltransport.jar` before running Python tests or benchmarks:
 
@@ -33,7 +47,7 @@ python -c "import faster_rpw, jpype; faster_rpw.ensure_jvm('-Xmx2g'); print(jpyp
 
 ---
 
-## 3. Experiment Script Contract (`experiments/exp_*.py`)
+## 4. Experiment Script Contract (`experiments/exp_*.py`)
 
 To create a new experiment, copy `experiments/_template_experiment.py` to `experiments/exp_<topic>.py`. Every experiment file **must** adhere to four contracts:
 
@@ -49,7 +63,7 @@ To create a new experiment, copy `experiments/_template_experiment.py` to `exper
 
 ---
 
-## 4. Test Suite Contract (`tests/test_*.py`)
+## 5. Test Suite Contract (`tests/test_*.py`)
 
 To create a new test file, copy `tests/_template_test.py` to `tests/test_<feature>.py`. Every test file **must** satisfy:
 
@@ -60,8 +74,9 @@ To create a new test file, copy `tests/_template_test.py` to `tests/test_<featur
 
 ---
 
-## 5. Pre-Commit Checklist
+## 6. Pre-Commit Checklist
 
+- [ ] Standardized file documentation header present and `INTERNAL DEPENDENCIES` / `REFERENCED BY` updated.
 - [ ] Java changes recompiled into `src/faster_rpw/optimaltransport.jar` (if applicable).
 - [ ] New experiment exposes `SUITES` and supports `--list-suites` and `--suite all`.
 - [ ] `python -u tests/test_experiments_smoke.py` passes with zero unexpected errors.

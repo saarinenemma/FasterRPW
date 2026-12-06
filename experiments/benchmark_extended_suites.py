@@ -1,4 +1,26 @@
 """
+================================================================================
+FILE: experiments/benchmark_extended_suites.py
+PURPOSE:
+  Extended benchmark suites (Suite_Uniform2D, Suite_Normal2D, Suite_Adversarial, Suite_MNIST) evaluating solver runtime, error, and pruning effectiveness across diverse 2D distributions, adversarial point sets, and real MNIST digit distributions.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/faster_rpw/__init__.py
+  - src/faster_rpw/solver.py
+  - src/optimaltransport/Mapping.java
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - experiments/plot_benchmark_repro.py
+  - experiments/run_overnight.sh
+  - experiments/jobs/local_2_extended.sh
+  - experiments/jobs/arc_2_extended.sbatch
+  - tests/test_experiments_smoke.py
+
+ENTRY POINT / MAIN API:
+  main() -> CLI args: --suite [uniform|normal|adversarial|mnist|all], --normalize/--no-normalize, --heap, --pub-dir, --pub-timeout, --out, --list-suites.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 experiments/benchmark_extended_suites.py
 
 Expanded benchmark suites extending ICML 2025 Appendix C across additional geometries,
@@ -62,10 +84,6 @@ SUITE_ALIASES = {
     "suite_adversarial": "Suite_Adversarial",
     "mnist": "Suite_MNIST",
     "suite_mnist": "Suite_MNIST",
-    "largen": "Suite_LargeN_10K",
-    "10k": "Suite_LargeN_10K",
-    "n10k": "Suite_LargeN_10K",
-    "suite_largen_10k": "Suite_LargeN_10K",
 }
 
 ALL_SUITES = [
@@ -73,7 +91,6 @@ ALL_SUITES = [
     "Suite_Normal2D",
     "Suite_Adversarial",
     "Suite_MNIST",
-    "Suite_LargeN_10K",
 ]
 
 _MNIST_CACHE = None
@@ -297,15 +314,6 @@ def get_suite_configs():
             ("mnist_diff",    600, 2, 4, 0.10, 1.0, 2, False, True,  True, True),
             ("mnist_diff",   1200, 2, 3, 0.10, 1.0, 2, False, True,  True, True),
             ("mnist_diff",   1200, 2, 4, 0.10, 1.0, 2, False, False, True, True),
-        ],
-        "Suite_LargeN_10K": [
-            # (mode, n, d, p, delta, k, trials, do_exact, do_pub, do_lmr, do_fa)
-            ("uniform",  5000, 2, 1, 0.10, 1.0, 2, False, False, True, True),
-            ("uniform",  5000, 2, 2, 0.10, 1.0, 2, False, False, True, True),
-            ("normal",   5000, 2, 2, 0.10, 1.0, 2, False, False, True, True),
-            ("uniform", 10000, 2, 1, 0.10, 1.0, 1, False, False, True, True),
-            ("uniform", 10000, 2, 2, 0.10, 1.0, 1, False, False, True, True),
-            ("normal",  10000, 2, 2, 0.10, 1.0, 1, False, False, True, True),
         ],
     }
 

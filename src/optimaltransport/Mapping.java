@@ -1,3 +1,28 @@
+/*
+================================================================================
+FILE: src/optimaltransport/Mapping.java
+PURPOSE:
+  Top-level Java entry point for the Faster-RPW algorithm. Scales floating-point cost matrices into integer weights, runs binary search over threshold guesses (dispatching to GTTransport or GTTransportBigInt when scaled costs exceed 64-bit long range), and records solver telemetry (guesses, BigInt fallbacks, pruned edge fraction, Gabow-Tarjan iterations, and max augmenting path length).
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/optimaltransport/GTTransport.java
+  - src/optimaltransport/GTTransportBigInt.java
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - src/faster_rpw/solver.py
+  - experiments/benchmark_icml_repro.py
+  - experiments/benchmark_extended_suites.py
+  - experiments/exp_p_scaling_limit.py
+  - experiments/exp_dimension_scaling.py
+  - experiments/exp_large_n_scaling.py
+  - tests/test_and_audit.py
+  - tests/test_rpw_stress_and_falsification.py
+
+ENTRY POINT / MAIN API:
+  public static double[] solveRPW(int n, double[] X, double[] Y, double[][] C, double delta, int p, boolean enablePruning) -> Returns [w_hat, elapsed_seconds] and populates static telemetry fields (lastGuessCount, lastBigIntGuessCount, lastPrunedPercent, lastTotalGTIters, lastMaxAPLen).
+================================================================================
+*/
+
 package optimaltransport;
 
 import java.math.BigDecimal;
@@ -21,6 +46,11 @@ public class Mapping {
         }
 
         public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p, double maxAllowedCost, boolean allowBigInt) {
+                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, maxAllowedCost, allowBigInt, false);
+        }
+
+        public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p, double maxAllowedCost, boolean allowBigInt, boolean recordPlan) {
+                this.s1Scale = s1;
                 startTime = System.currentTimeMillis();
 
                 int[] scaledDemands = new int[n];
@@ -63,7 +93,8 @@ public class Mapping {
                                 }
                         }
 
-                        GTTransport gt = new GTTransport(scaledC, pruned, scaledSupplies, scaledDemands, n, max_iters, s1, s2, p, check);
+                        GTTransport gt = new GTTransport(scaledC, pruned, scaledSupplies, scaledDemands, n, max_iters, s1, s2, p, check, recordPlan);
+                        this.gtRef = gt;
 
                         this.iterations = gt.getIterations();
                         this.APLengths = gt.APLengths();
@@ -99,7 +130,8 @@ public class Mapping {
                                 }
                         }
 
-                        GTTransportBigInt gtBig = new GTTransportBigInt(scaledCBig, pruned, scaledSupplies, scaledDemands, n, max_iters, s1, s2, p, check);
+                        GTTransportBigInt gtBig = new GTTransportBigInt(scaledCBig, pruned, scaledSupplies, scaledDemands, n, max_iters, s1, s2, p, check, recordPlan);
+                        this.gtBigRef = gtBig;
 
                         this.iterations = gtBig.getIterations();
                         this.APLengths = gtBig.APLengths();
@@ -205,6 +237,30 @@ public class Mapping {
 
         public double getMainRoutineTimeInSeconds() {
                 return mainRoutineTimeInSeconds;
+        }
+
+        private double s1Scale;
+        private GTTransport gtRef;
+        private GTTransportBigInt gtBigRef;
+
+        public double[][] getAPPathsUpTo(int apStep, double frac) {
+                if (gtRef != null) {
+                        return gtRef.getAPPathsUpTo(apStep, frac, s1Scale);
+                }
+                if (gtBigRef != null) {
+                        return gtBigRef.getAPPathsUpTo(apStep, frac, s1Scale);
+                }
+                return new double[0][0];
+        }
+
+        public double[][] getFlowAtStep(int apStep, double frac) {
+                if (gtRef != null) {
+                        return gtRef.getFlowAtStep(apStep, frac, s1Scale);
+                }
+                if (gtBigRef != null) {
+                        return gtBigRef.getFlowAtStep(apStep, frac, s1Scale);
+                }
+                return new double[0][0];
         }
 
         public double[][] getFlow() {

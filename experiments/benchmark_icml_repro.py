@@ -1,4 +1,27 @@
 """
+================================================================================
+FILE: experiments/benchmark_icml_repro.py
+PURPOSE:
+  Reproduces ICML 2025 benchmark suites (Suite_OracleCheck, Suite_Fig2_DependenceOnP, Suite_Fig3_DependenceOnD) comparing Exact_RPW_LP, RPW_Pruned, RPW_ICML_Fixed, RPW_ICML_PubRepo (isolated subprocess), RPW_LMR, and Approx_FixedAlpha_PW.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/faster_rpw/__init__.py
+  - src/faster_rpw/solver.py
+  - experiments/_exp_utils.py
+  - src/optimaltransport/Mapping.java
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - experiments/plot_benchmark_repro.py
+  - experiments/run_overnight.sh
+  - experiments/jobs/local_1_icml_repro.sh
+  - experiments/jobs/arc_1_icml_repro.sbatch
+  - tests/test_experiments_smoke.py
+
+ENTRY POINT / MAIN API:
+  main() -> CLI args: --suite [oracle|fig2|fig3|all], --normalize/--no-normalize, --heap, --pub-dir, --pub-timeout, --skip-n5000, --out, --list-suites.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 experiments/benchmark_icml_repro.py
 
 Strict reproduction of the ICML 2025 Appendix C experiments (Lahn, Raghvendra,
@@ -32,6 +55,7 @@ Examples:
 from __future__ import annotations
 
 import os
+from experiments._exp_utils import get_python_rss_mb, resolve_suite_names as _resolve_suites
 import sys
 import csv
 import json
@@ -214,13 +238,6 @@ def ensure_pub_snapshot(pub_repo_dir, tag=PUB_TAG, expected_sha=PUB_COMMIT_SHA):
 # 2. TELEMETRY HELPERS
 # ==============================================================================
 
-def get_python_rss_mb():
-    if resource is not None:
-        try:
-            rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            return rss / (1024.0 * 1024.0) if sys.platform == "darwin" else rss / 1024.0
-        except Exception:
-            return 0.0
     if sys.platform == "win32":
         try:
             class PROCESS_MEMORY_COUNTERS(ctypes.Structure):

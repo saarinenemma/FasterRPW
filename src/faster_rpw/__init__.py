@@ -1,4 +1,31 @@
 """
+================================================================================
+FILE: src/faster_rpw/__init__.py
+PURPOSE:
+  Public Python package initialization for faster_rpw. Exposes JVM lifecycle helpers (get_jar_path, ensure_jvm) and re-exports solver routines.
+
+INTERNAL DEPENDENCIES (Files this file imports/refers to):
+  - src/faster_rpw/optimaltransport.jar
+  - src/faster_rpw/solver.py
+  - src/faster_rpw/utils.py
+
+REFERENCED BY (Internal files that import/call/reference this file):
+  - experiments/benchmark_icml_repro.py
+  - experiments/benchmark_extended_suites.py
+  - experiments/exp_p_scaling_limit.py
+  - experiments/exp_dimension_scaling.py
+  - experiments/exp_large_n_scaling.py
+  - experiments/runner.py
+  - experiments/_template_experiment.py
+  - tests/test_and_audit.py
+  - tests/test_rpw_stress_and_falsification.py
+  - tests/_template_test.py
+
+ENTRY POINT / MAIN API:
+  ensure_jvm(heap: str = "-Xmx4g") -> Starts JPype JVM with optimaltransport.jar on the classpath; get_jar_path() -> Returns path to packaged JAR.
+================================================================================
+
+NOTES / ORIGINAL DOCSTRING:
 faster_rpw: 64-bit scalable solver for (p, k)-Relative Partial Wasserstein (RPW).
 """
 
