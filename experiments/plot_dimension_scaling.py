@@ -3,15 +3,6 @@ experiments/plot_dimension_scaling.py
 
 Generates publication-ready dimension-scaling figures (results/figures/) and
 Markdown/LaTeX summary tables (results/) from `exp_dimension_scaling_*.csv`.
-
-Automatically adapts layout to the suite type:
-  - SuiteD1_AmbientConcentration : 3-panel diagnostic (Wallclock vs d, w_hat & CV vs d, Pruned% vs d)
-  - SuiteD2_IntrinsicVsAmbient   : Isotropic vs Structured/Manifold/Digits runtime & pruning comparison
-  - SuiteD3_NoiseRobustness      : Clean vs 10% Outlier vs Dense Static recovery error (RPW vs Full W_p)
-
-Usage:
-    python experiments/plot_dimension_scaling.py --input results/exp_dimension_scaling_SuiteD1_AmbientConcentration_<ts>.csv
-    python experiments/plot_dimension_scaling.py  # Auto-selects newest exp_dimension_scaling_*.csv
 """
 
 from __future__ import annotations
@@ -23,7 +14,6 @@ import math
 import os
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 
@@ -219,7 +209,6 @@ def plot_ambient_suite(rows: list[DimRow], figures_dir: str, stem: str) -> None:
 
             fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.4), constrained_layout=True)
 
-            # Panel 1: Wallclock vs d
             for solver, st in styles.items():
                 pts_d, pts_t, pts_err = [], [], []
                 for d_v in d_vals:
@@ -230,7 +219,7 @@ def plot_ambient_suite(rows: list[DimRow], figures_dir: str, stem: str) -> None:
                         pts_err.append(float(np.std(ok)))
                 if pts_d:
                     axes[0].errorbar(pts_d, pts_t, yerr=pts_err, label=solver,
-                                     color=st["color"], marker=st["marker"], linestyle=st["ls"], linewidth=2.0)
+                                     color=st["color"], marker=st["marker"], linestyle=st["ls"], linewidth=2.0, capsize=3)
             axes[0].set_xscale("log", base=2)
             axes[0].set_yscale("log")
             axes[0].set_xlabel("Ambient Dimension $d$ (log$_2$)")
@@ -238,7 +227,6 @@ def plot_ambient_suite(rows: list[DimRow], figures_dir: str, stem: str) -> None:
             axes[0].set_title("Runtime vs. Ambient Dimension")
             axes[0].legend()
 
-            # Panel 2: Empirical Measure Inflation (w_hat) & Distance CV
             w_means = [float(np.mean([r.w_hat for r in sub if r.d == d_v and r.solver == "RPW-Pruned" and r.w_hat is not None])) for d_v in d_vals]
             cv_means = [float(np.mean([r.dist_cv for r in sub if r.d == d_v and r.dist_cv is not None])) for d_v in d_vals]
             ax2_r = axes[1].twinx()
@@ -252,7 +240,6 @@ def plot_ambient_suite(rows: list[DimRow], figures_dir: str, stem: str) -> None:
             lines = l1 + l2
             axes[1].legend(lines, [l.get_label() for l in lines], loc="center right")
 
-            # Panel 3: RPW-Pruned Edge Pruning Collapse
             pr_means = [float(np.mean([r.pruned_pct for r in sub if r.d == d_v and r.solver == "RPW-Pruned" and r.pruned_pct is not None])) for d_v in d_vals]
             axes[2].plot(d_vals, pr_means, color="#2ca02c", marker="^", linewidth=2.2)
             axes[2].set_xscale("log", base=2)
@@ -275,11 +262,14 @@ def plot_intrinsic_suite(rows: list[DimRow], figures_dir: str, stem: str) -> Non
     d_vals = sorted({r.d for r in sub})
     geom_styles = {
         "uniform": {"label": "Isotropic Uniform $[0,1]^d$", "color": "#d95f02", "marker": "o", "ls": "-"},
-        "structured_fraction": {"label": "Structured Fraction ($r=1/8$)", "color": "#1f77b4", "marker": "s", "ls": "--"},
+        "structured_fraction": {"label": "Structured Fraction ($r=1/4$)", "color": "#1f77b4", "marker": "s", "ls": "--"},
         "embedded_manifold": {"label": "2D Manifold Embedded in $\\mathbb{R}^d$", "color": "#2ca02c", "marker": "^", "ls": "-."},
     }
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.4), constrained_layout=True)
+    has_digits = any(r.geometry == "digits_real" for r in rows)
+    ncols = 3 if has_digits else 2
+    fig, axes = plt.subplots(1, ncols, figsize=(5.4 * ncols, 4.4), constrained_layout=True)
+
     for geom, st in geom_styles.items():
         t_m = [float(np.mean([r.wall_s for r in sub if r.geometry == geom and r.d == d_v and r.wall_s is not None])) for d_v in d_vals]
         p_m = [float(np.mean([r.pruned_pct for r in sub if r.geometry == geom and r.d == d_v and r.pruned_pct is not None])) for d_v in d_vals]
@@ -291,16 +281,39 @@ def plot_intrinsic_suite(rows: list[DimRow], figures_dir: str, stem: str) -> Non
     axes[0].set_xlabel("Ambient Dimension $d$ (log$_2$)")
     axes[0].set_ylabel("RPW-Pruned Wallclock (s, log)")
     axes[0].set_title("Runtime: Isotropic vs. Structured High-$d$")
-    axes[0].legend()
+    axes[0].legend(fontsize=8.5)
 
     axes[1].set_xscale("log", base=2)
     axes[1].set_ylim(-5, 105)
     axes[1].set_xlabel("Ambient Dimension $d$ (log$_2$)")
     axes[1].set_ylabel("Pruned Bipartite Edges (%)")
     axes[1].set_title("Edge Pruning Retained on Structured Data")
-    axes[1].legend()
+    axes[1].legend(fontsize=8.5)
 
-    fig.suptitle("Intrinsic Structure vs. Ambient Dimension ($n=500, p=2$)", fontsize=13, fontweight="bold")
+    if has_digits:
+        dig_rows = [r for r in rows if r.geometry == "digits_real" and r.solver == "RPW-Pruned"]
+        uni_rows = [r for r in rows if r.geometry == "uniform_matched_n" and r.solver == "RPW-Pruned"]
+        metrics = ["$\\hat{w}$", "Dist CV", "Wall (s)"]
+        dig_vals = [
+            float(np.mean([r.w_hat for r in dig_rows if r.w_hat is not None])),
+            float(np.mean([r.dist_cv for r in dig_rows if r.dist_cv is not None])),
+            float(np.mean([r.wall_s for r in dig_rows if r.wall_s is not None])),
+        ]
+        uni_vals = [
+            float(np.mean([r.w_hat for r in uni_rows if r.w_hat is not None])),
+            float(np.mean([r.dist_cv for r in uni_rows if r.dist_cv is not None])),
+            float(np.mean([r.wall_s for r in uni_rows if r.wall_s is not None])),
+        ]
+        x = np.arange(len(metrics))
+        w_bar = 0.35
+        axes[2].bar(x - w_bar / 2, dig_vals, width=w_bar, color="#2ca02c", label="Real Digits ($d=64$)")
+        axes[2].bar(x + w_bar / 2, uni_vals, width=w_bar, color="#d95f02", label="Uniform ($d=64$)")
+        axes[2].set_xticks(x)
+        axes[2].set_xticklabels(metrics)
+        axes[2].set_title("Real Digits vs. Uniform ($d=64, n=175$)")
+        axes[2].legend(fontsize=8.5)
+
+    fig.suptitle("Intrinsic Structure vs. Ambient Dimension ($p=2$)", fontsize=13, fontweight="bold")
     out_png = os.path.join(figures_dir, f"{stem}_intrinsic_vs_ambient.png")
     fig.savefig(out_png, dpi=300)
     plt.close(fig)
@@ -308,45 +321,41 @@ def plot_intrinsic_suite(rows: list[DimRow], figures_dir: str, stem: str) -> Non
 
 
 def plot_noise_suite(rows: list[DimRow], figures_dir: str, stem: str) -> None:
-    sub = [r for r in rows if r.solver == "RPW-Pruned" and r.noise_type in {"outlier_10pct", "dense_static"}]
+    sub = [r for r in rows if r.solver == "RPW-Pruned"]
     if not sub:
         return
-    geoms = ["uniform", "embedded_manifold"]
+    geoms = ["embedded_manifold", "uniform"]
     d_vals = sorted({r.d for r in sub})
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.4), constrained_layout=True)
+    fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.6), constrained_layout=True)
     for idx, geom in enumerate(geoms):
         ax = axes[idx]
-        for ntype, color, marker, label in [
-            ("outlier_10pct", "#2ca02c", "^", "RPW Err (10% Outliers)"),
-            ("dense_static", "#d95f02", "s", "RPW Err (Dense Static)"),
+        for ntype, color, marker, ls, label in [
+            ("clean", "#1f77b4", "o", "-", "Clean Baseline (RPW)"),
+            ("outlier_10pct", "#2ca02c", "^", "-", "10% Outliers (RPW)"),
+            ("dense_static", "#d95f02", "s", "--", "Dense Static (RPW)"),
         ]:
-            errs = [
-                float(np.mean([r.recovery_err for r in sub if r.geometry == geom and r.noise_type == ntype and r.d == d_v and r.recovery_err is not None]))
+            vals = [
+                float(np.mean([r.w_hat for r in sub if r.geometry == geom and r.noise_type == ntype and r.d == d_v and r.w_hat is not None]))
                 for d_v in d_vals
             ]
-            ax.plot(d_vals, errs, color=color, marker=marker, linewidth=2.0, label=label)
+            ax.plot(d_vals, vals, color=color, marker=marker, linestyle=ls, linewidth=2.0, label=label)
 
-        # Overlay Full W_p degradation on 10% outliers for contrast
-        fwp_out_err = [
-            float(np.mean([
-                abs(r.full_wp - r.clean_w_hat)
-                for r in sub
-                if r.geometry == geom and r.noise_type == "outlier_10pct" and r.d == d_v
-                and r.full_wp is not None and r.clean_w_hat is not None
-            ]))
+        fwp_out = [
+            float(np.mean([r.full_wp for r in sub if r.geometry == geom and r.noise_type == "outlier_10pct" and r.d == d_v and r.full_wp is not None]))
             for d_v in d_vals
         ]
-        ax.plot(d_vals, fwp_out_err, color="#7f7f7f", marker="x", linestyle="--", linewidth=1.8, label="Full $W_p$ Shift (10% Outliers)")
+        ax.plot(d_vals, fwp_out, color="#7f7f7f", marker="x", linestyle=":", linewidth=2.0, label="10% Outliers (Full $W_p$, $\\epsilon=0$)")
 
         ax.set_xscale("log", base=2)
+        ax.set_ylim(0.0, 0.48)
         ax.set_xlabel("Ambient Dimension $d$ (log$_2$)")
-        ax.set_ylabel("$|\\hat{w}_{\\mathrm{noisy}} - \\hat{w}_{\\mathrm{clean}}|$")
-        title_geom = "Isotropic Uniform $[0,1]^d$" if geom == "uniform" else "2D Embedded Manifold"
+        ax.set_ylabel("Distance Estimate ($\\hat{w}$ or $W_p$)")
+        title_geom = "2D Embedded Manifold in $\\mathbb{R}^d$" if geom == "embedded_manifold" else "Isotropic Uniform $[0,1]^d$"
         ax.set_title(title_geom)
-        ax.legend()
+        ax.legend(fontsize=8.5, loc="best")
 
-    fig.suptitle("Noise Filtering in High Dimensions: Sparse Outliers vs. Dense Static", fontsize=13, fontweight="bold")
+    fig.suptitle("Noise Filtering Across Dimensions: RPW vs. Full Wasserstein $W_p$ ($k=0.65$)", fontsize=13, fontweight="bold")
     out_png = os.path.join(figures_dir, f"{stem}_noise_robustness.png")
     fig.savefig(out_png, dpi=300)
     plt.close(fig)
@@ -387,8 +396,6 @@ def main() -> None:
 
     print(f"Saved Markdown table: {md_path}")
     print(f"Saved LaTeX table   : {tex_path}")
-    print("\n--- Summary Table Preview ---")
-    print(md_text)
 
 
 if __name__ == "__main__":

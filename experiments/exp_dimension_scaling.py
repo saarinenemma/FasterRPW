@@ -200,19 +200,20 @@ def generate_uniform(n, d, rng):
     return A, B
 
 
-def generate_structured_fraction(n, d, rng, struct_frac=0.125):
+def generate_structured_fraction(n, d, rng, struct_frac=0.25):
     """
-    A constant fraction `struct_frac` of coordinates follow a tight bimodal cluster
-    structure while the remaining (1 - struct_frac) coordinates are isotropic uniform.
+    A constant fraction `struct_frac` of coordinates follow a correlated low-rank
+    cluster structure (shared latent factor across all structured coordinates),
+    while the remaining (1 - struct_frac) coordinates are low-amplitude uniform background.
     """
     d_struct = max(1, int(round(d * struct_frac)))
     d_noise = max(0, d - d_struct)
 
     def _sample_structured(m):
-        centers = rng.choice([0.15, 0.85], size=(m, d_struct))
-        sig = np.clip(centers + rng.normal(0.0, 0.04, size=(m, d_struct)), 0.0, 1.0)
+        z = rng.choice([0.1, 0.9], size=(m, 1))
+        sig = np.clip(np.repeat(z, d_struct, axis=1) + rng.normal(0.0, 0.03, size=(m, d_struct)), 0.0, 1.0)
         if d_noise > 0:
-            uni = rng.uniform(0.0, 1.0, size=(m, d_noise))
+            uni = rng.uniform(0.0, 0.35, size=(m, d_noise))
             return np.hstack([sig, uni])
         return sig
 
@@ -252,13 +253,38 @@ def generate_embedded_manifold(n, d, rng, intrinsic_d=2):
 
 def generate_digits_dataset(rng, max_per_class=175):
     """
-    Loads real-world UCI/sklearn handwritten digits (d = 64, pixel intensities in [0, 1]).
-    Returns (n_actual, A_digit0, B_digit1) comparing digit '0' vs digit '1'.
+    Loads real-world handwritten digits (d = 64, pixel intensities in [0, 1]) comparing
+    digit '0' vs digit '1'. Uses scikit-learn load_digits if installed, otherwise
+    loads/caches MNIST from Google Cloud Storage (storage.googleapis.com/cvdf-datasets/mnist)
+    and 4x4 block-pools 28x28 -> 8x8 (d = 64) with zero extra dependencies.
     """
-    from sklearn.datasets import load_digits
-    digits = load_digits()
-    X_all = digits.data / 16.0
-    y_all = digits.target
+    try:
+        from sklearn.datasets import load_digits
+        digits = load_digits()
+        X_all = digits.data / 16.0
+        y_all = digits.target
+    except ImportError:
+        import gzip
+        import struct
+        import urllib.request
+        os.makedirs("data", exist_ok=True)
+        img_gz = os.path.join("data", "t10k-images-idx3-ubyte.gz")
+        lbl_gz = os.path.join("data", "t10k-labels-idx1-ubyte.gz")
+        base_url = "https://storage.googleapis.com/cvdf-datasets/mnist"
+        if not os.path.exists(img_gz):
+            urllib.request.urlretrieve(f"{base_url}/t10k-images-idx3-ubyte.gz", img_gz)
+        if not os.path.exists(lbl_gz):
+            urllib.request.urlretrieve(f"{base_url}/t10k-labels-idx1-ubyte.gz", lbl_gz)
+        with gzip.open(img_gz, "rb") as f:
+            _, num, rows, cols = struct.unpack(">IIII", f.read(16))
+            imgs = np.frombuffer(f.read(), dtype=np.uint8).reshape(num, rows, cols).astype(np.float64) / 255.0
+        with gzip.open(lbl_gz, "rb") as f:
+            _, num = struct.unpack(">II", f.read(8))
+            y_all = np.frombuffer(f.read(), dtype=np.uint8)
+        # Pad 28x28 -> 32x32 and 4x4 average-pool -> 8x8 (d = 64)
+        padded = np.pad(imgs, ((0, 0), (2, 2), (2, 2)), mode="constant")
+        X_all = padded.reshape(num, 8, 4, 8, 4).mean(axis=(2, 4)).reshape(num, 64)
+
     X0 = X_all[y_all == 0]
     X1 = X_all[y_all == 1]
     n_act = min(max_per_class, len(X0), len(X1))
