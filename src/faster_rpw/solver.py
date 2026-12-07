@@ -15,6 +15,7 @@ REFERENCED BY (Internal files that import/call/reference this file):
   - experiments/exp_p_scaling_limit.py
   - experiments/exp_dimension_scaling.py
   - experiments/exp_large_n_scaling.py
+- experiments/exp_external_baselines.py
   - experiments/plot_transport_visuals.py
   - experiments/runner.py
   - experiments/_template_experiment.py

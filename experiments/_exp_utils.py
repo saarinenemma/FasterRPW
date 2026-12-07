@@ -14,6 +14,7 @@ REFERENCED BY (Internal files that import/call/reference this file):
   - experiments/exp_large_n_scaling.py
   - experiments/exp_k_sensitivity.py
   - experiments/exp_p_scaling_limit.py
+- experiments/exp_external_baselines.py
 
 ENTRY POINT / MAIN API:
   get_python_rss_mb() -> float (peak/current process RSS in MiB across Linux, macOS, and Windows);

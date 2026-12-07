@@ -23,6 +23,13 @@ Note: Leading underscore keeps pytest from collecting this template directly.
 Usage:
   pytest -s tests/test_<feature>.py
   python -u tests/test_<feature>.py
+
+POST-CREATION DOCUMENTATION & LISTENER CHECKLIST:
+  1. Bidirectional Headers: Add this file to REFERENCED BY in every upstream file listed in INTERNAL DEPENDENCIES.
+  2. Paired Runners: Create experiments/jobs/local_<num>_<topic>.sh and arc_<num>_<topic>.sbatch; register in submit_all_arc.sh.
+  3. Smoke Listener: Register a fast smoke suite in tests/test_experiments_smoke.py and run python -u tests/test_experiments_smoke.py.
+  4. Dependencies: Add any new packages (e.g., POT>=0.9.0) to pyproject.toml.
+  5. Web Portal: Add/update the corresponding entry in web/portalContent.json.
 """
 
 import os

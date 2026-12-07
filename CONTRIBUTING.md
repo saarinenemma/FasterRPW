@@ -81,3 +81,23 @@ To create a new test file, copy `tests/_template_test.py` to `tests/test_<featur
 - [ ] New experiment exposes `SUITES` and supports `--list-suites` and `--suite all`.
 - [ ] `python -u tests/test_experiments_smoke.py` passes with zero unexpected errors.
 - [ ] `git status` shows no untracked temporary CSVs or `.class` artifacts outside `build/`.
+---
+
+## 7. Post-Creation Documentation & Listener Checklist
+
+Whenever you create a new experiment (`experiments/exp_*.py`), runner (`experiments/jobs/*`), or test (`tests/test_*.py`), complete every item below before committing:
+
+1. **Bidirectional File Headers:**
+   - List all imported internal repo files in the new file's `INTERNAL DEPENDENCIES` header.
+   - Add the new file's path to `REFERENCED BY` in every upstream internal module it imports.
+2. **Paired Local & Cluster Runners:**
+   - Create `experiments/jobs/local_<num>_<topic>.sh` from `experiments/jobs/_template_local.sh` (with `OMP_NUM_THREADS=1` / `MKL_NUM_THREADS=1`).
+   - Create `experiments/jobs/arc_<num>_<topic>.sbatch` from `experiments/jobs/_template_arc.sbatch` (omitting `--mem` and routing `results/` to `/mnt/beegfs/$USER`).
+   - Register the `.sbatch` script in `experiments/jobs/submit_all_arc.sh` (and `.sh` in `experiments/run_overnight.sh` if applicable).
+3. **Automated Smoke & Regression Listeners:**
+   - Register a fast smoke/quick run of the new experiment in `tests/test_experiments_smoke.py` (and update its `INTERNAL DEPENDENCIES` header).
+   - Run `python -u tests/test_experiments_smoke.py` and verify zero unexpected status codes.
+4. **Dependency Manifests:**
+   - Add any new third-party dependencies (e.g., `POT>=0.9.0`) to `pyproject.toml` (and `requirements.txt` if present).
+5. **Project Website Portal (`web/portalContent.json`):**
+   - Add or update the corresponding entry in `web/portalContent.json` (`ALGORITHMS`, `EXPERIMENTS`, `VISUALIZATIONS`, or `ENGINEERING_NOTES`) including full experimental design and fairness controls.

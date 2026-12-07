@@ -11,6 +11,7 @@ INTERNAL DEPENDENCIES (Files this file imports/refers to):
   - experiments/exp_dimension_scaling.py
   - experiments/exp_large_n_scaling.py
 - experiments/exp_k_sensitivity.py
+- experiments/exp_external_baselines.py
 
 REFERENCED BY (Internal files that import/call/reference this file):
   - CONTRIBUTING.md
@@ -258,6 +259,21 @@ def test_all_experiments_smoke(heap="-Xmx12g"):
         finally:
             m_largen.SUITES.clear()
             m_largen.SUITES.update(orig_largen)
+
+        # 7. exp_external_baselines.py (SuiteExternal_Quick)
+        m_extbase = importlib.import_module("exp_external_baselines")
+        extbase_csv = os.path.join(tmp_dir, "smoke_external_baselines.csv")
+        old_argv = sys.argv
+        sys.argv = [
+            "exp_external_baselines.py",
+            "--suite", "quick",
+            f"--heap={heap}",
+            "--out", extbase_csv,
+        ]
+        try:
+            m_extbase.main()
+        finally:
+            sys.argv = old_argv
 
         # 7. Plotting scripts smoke verification (Agg backend, output to tmp_dir)
         os.environ["MPLBACKEND"] = "Agg"

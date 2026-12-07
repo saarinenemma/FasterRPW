@@ -14,6 +14,7 @@ REFERENCED BY (Internal files that import/call/reference this file):
 - experiments/benchmark_icml_repro.py
 - experiments/exp_p_scaling_limit.py
 - experiments/exp_dimension_scaling.py
+- experiments/exp_external_baselines.py
 
 ENTRY POINT / MAIN API:
   get_jvm_used_mb(), _run_icml_variant(), run_fixed_icml(), run_pruned_icml(),

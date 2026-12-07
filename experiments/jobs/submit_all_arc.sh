@@ -19,3 +19,4 @@ done
 echo ""
 echo "Current queue for $USER:"
 squeue -u "$USER"
+sbatch experiments/jobs/arc_7_external.sbatch
