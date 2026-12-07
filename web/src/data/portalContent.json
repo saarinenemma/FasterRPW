@@ -32,6 +32,27 @@
       "unpublished": true
     },
     {
+      "id": "rpw-bin",
+      "name": "RPW-Bin (Logarithmic Binary-Search Extension of RPW-Pruned)",
+      "status": "Planned",
+      "category": "Upcoming Optimization",
+      "summary": "Conjectured logarithmic-grid extension of RPW-Pruned that replaces the linear O(1/delta) uniform candidate sweep g_i = i * delta / 4 with a bisection search over [0, 1], reducing the outer guess factor from O(1/delta) to O(log(1/delta)) while preserving lossless threshold edge pruning.",
+      "bio": "In RPW-Fixed and RPW-Pruned, outer runtime scales with the O(1/delta) uniform grid sweep over candidate optimal distances g_i = i * delta / 4 (yielding O(p * n^2 / delta^3) in the dense setting). RPW-Bin exploits monotonicity of the RPW equilibrium condition\u2014comparing projected transport cost at phase termination against the penalty line k(1 - alpha)\u2014to bisect the search interval [lo, hi] down to width <= delta/4 in O(log(1/delta)) iterations. Lowering the current upper bound hi monotonically tightens the threshold T(hi) = w_min^(-1) * (hi / k)^p, progressively sparsifying the active bipartite graph on deeper bisection steps.",
+      "pseudocode": "Input: Point sets A, B (|A|+|B|=n); masses mu, nu (w_min = min mass); metric d (diam <= 1); p >= 1; k > 0; tolerance delta > 0\n1. Initialize bracket [lo, hi] = [0, 1], best upper bound w_hat = 1.0\n2. While (hi - lo) > delta / 4:\n   a. Set midpoint guess g = (lo + hi) / 2\n   b. Prune infeasible edges: keep only (a_i, b_j) with d(a_i, b_j)^p <= w_min^(-1) * (hi / k)^p\n   c. Quantize surviving edges with s_1 = 2pn / delta, s_2 = (k * g)^p * delta / (2p)\n   d. Run up to j* = ceil(8p / delta^2) Gabow-Tarjan phases on sparse graph\n   e. Evaluate branching oracle (tube-trapping test against +-delta/2 uncertainty tube):\n      - If guess g certifies feasibility / overshoots w*: update hi = g, w_hat = min(w_hat, m_hat_g)\n      - Else (insufficient mass transported within scaled cost budget): update lo = g\n3. Return w_hat (target guarantee: |w_hat - Pi_{p,k}(mu, nu)| <= delta)",
+      "codeFiles": [],
+      "proofTitle": "Conjectured Tube-Trapping Bisection & Logarithmic Guess Complexity",
+      "proofTex": "g \\notin \\left[w^* - \\frac{\\delta}{2},\\, w^* + \\frac{\\delta}{2}\\right] \\implies \\text{Oracle}(g) \\text{ points toward } w^*; \\qquad T_{\\text{bin}}(n, \\delta, p) = O\\!\\left(\\frac{p \\log(1/\\delta)}{\\delta^2}(m_p + n\\log n)\\right)",
+      "proofNotes": "Validates direction empirically via our Binary-Search Direction Invariant Checker across every grid point g_i in G. [PLACEHOLDER: Formalize the tube-trapping lemma proving that additive scaling slack +-delta/2 never misdirects bisection outside [w* - delta/2, w* + delta/2], implement RPW_BinarySearch, and attach benchmark comparisons against RPW-Pruned.]",
+      "relatedExperiments": [],
+      "scalingProfile": {
+        "pScaling": "Retains linear $O(p)$ phase cap ($j^* = \\lceil 8p/\\delta^2 \\rceil$) and shrinking radius pruning $r_p = n^{1/p}(\\text{hi}/k)$ that keeps scaled edge weights inside native 64-bit registers (`Remark C.3`).",
+        "dScaling": "Matches `RPW-Pruned` in low-to-moderate ambient dimension ($d \\le 10$) and low intrinsic-dimension manifolds, with progressively tighter threshold pruning as `hi` narrows.",
+        "nScaling": "Target $O\\!\\left(\\frac{p \\log(1/\\delta)}{\\delta^2}(m_p + n\\log n)\\right)$\u2014shaving a full $O(1/\\delta)$ factor off `RPW-Pruned` for small $\\delta$ while preserving $O(m_p + n)$ sparse memory.",
+        "metricSpaces": "Any metric space $(X, d)$ (Euclidean $\\mathbb{R}^d$, geodesic/graph metrics, manifold embeddings). [PLACEHOLDER: Verify empirical speedup over `RPW-Pruned` for tight tolerances $\\delta \\le 0.02$.]"
+      },
+      "unpublished": true
+    },
+    {
       "id": "icml-fixed",
       "name": "RPW-Fixed (ICML 2025 O(n^2 / delta^3) Additive Solver)",
       "status": "Implemented",
