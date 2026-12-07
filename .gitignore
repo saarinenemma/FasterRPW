@@ -11,3 +11,4 @@ dist/
 # Web portal build artifacts
 web/node_modules/
 web/dist/
+!web/src/data/portalContent.json
