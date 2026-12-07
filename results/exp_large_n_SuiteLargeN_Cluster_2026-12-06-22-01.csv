@@ -108,3 +108,4 @@ SuiteLargeN_Cluster,curve_1d_dint1,20000,32,2,0.1,0,RPW_ICML_Fixed,OOM,nan,2420.
 SuiteLargeN_Cluster,curve_1d_dint1,20000,32,2,0.1,1,RPW_Pruned,OOM,nan,2374.8191,nan,-1,-1,0.0,-1,-1,19101.97,43391.06
 SuiteLargeN_Cluster,curve_1d_dint1,20000,32,2,0.1,1,RPW_ICML_Fixed,OOM,nan,2373.0908,nan,-1,-1,0.0,-1,-1,19114.97,44082.57
 SuiteLargeN_Cluster,surface_2d_dint2,20000,32,2,0.1,0,RPW_Pruned,OOM,nan,1843.4702,nan,-1,-1,0.0,-1,-1,19114.91,44082.57
+SuiteLargeN_Cluster,surface_2d_dint2,20000,32,2,0.1,0,RPW_ICML_Fixed,OOM,nan,1843.3318,nan,-1,-1,0.0,-1,-1,19114.91,44092.31
