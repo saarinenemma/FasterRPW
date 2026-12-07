@@ -1,0 +1,111 @@
+\begin{table}[htbp]
+\centering
+\caption{Wallclock Runtime and Numerical Stability Across Increasing Power $p$}
+\label{tab:p_scaling_limit}
+\begin{tabular}{rrllrrrr}
+\toprule
+$n$ & $p$ & Solver & Status & Wallclock (s) & $\hat{w}$ & Guesses & JVM (MB) \\
+\midrule
+500 & 2 & \texttt{RPW-ICML-Pub} & PARTIAL (1/2) & 3.8709 & 0.23096 & -1.0 & 0.0 \\
+500 & 2 & \texttt{RPW-LMR} & PARTIAL (1/2) & 1.8059 & 0.23124 & 1.0 & 120.6 \\
+500 & 2 & \texttt{RPW-Pruned} & OK & 5.3047 & 0.23293 & 10.0 & 85.0 \\
+500 & 2 & \texttt{RPW-fixed} & OK & 4.2647 & 0.23293 & 10.0 & 88.2 \\
+500 & 3 & \texttt{RPW-ICML-Pub} & PARTIAL (1/2) & 4.5863 & 0.23836 & -1.0 & 0.0 \\
+500 & 3 & \texttt{RPW-LMR} & PARTIAL (1/2) & 11.6382 & 0.23841 & 1.0 & 178.3 \\
+500 & 3 & \texttt{RPW-Pruned} & OK & 4.5835 & 0.24051 & 10.0 & 84.7 \\
+500 & 3 & \texttt{RPW-fixed} & OK & 4.8987 & 0.24051 & 10.0 & 79.0 \\
+500 & 4 & \texttt{RPW-ICML-Pub} & PARTIAL (1/2) & 4.8053 & 0.24240 & -1.0 & 0.0 \\
+500 & 4 & \texttt{RPW-LMR} & PARTIAL (1/2) & 30.3942 & 0.24241 & 1.0 & 268.8 \\
+500 & 4 & \texttt{RPW-Pruned} & OK & 5.3227 & 0.24464 & 10.0 & 60.6 \\
+500 & 4 & \texttt{RPW-fixed} & OK & 5.0309 & 0.24464 & 10.0 & 67.8 \\
+500 & 5 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)/TIMEOUT(>45s)) & --- & --- & --- & --- \\
+500 & 5 & \texttt{RPW-LMR} & FAIL (INT32\_SUPPLY\_OVF/SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+500 & 5 & \texttt{RPW-Pruned} & OK & 4.6640 & 0.24727 & 10.0 & 61.4 \\
+500 & 5 & \texttt{RPW-fixed} & OK & 4.9198 & 0.24727 & 10.0 & 69.2 \\
+500 & 6 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+500 & 6 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+500 & 6 & \texttt{RPW-Pruned} & OK & 4.7604 & 0.24911 & 10.5 & 74.4 \\
+500 & 6 & \texttt{RPW-fixed} & OK & 5.4726 & 0.24911 & 10.5 & 79.0 \\
+500 & 7 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+500 & 7 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+500 & 7 & \texttt{RPW-Pruned} & OK & 4.4451 & 0.25047 & 10.5 & 53.7 \\
+500 & 7 & \texttt{RPW-fixed} & OK & 5.2019 & 0.25047 & 10.5 & 79.9 \\
+500 & 8 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+500 & 8 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+500 & 8 & \texttt{RPW-Pruned} & OK & 4.1515 & 0.25154 & 10.5 & 55.1 \\
+500 & 8 & \texttt{RPW-fixed} & OK & 4.7162 & 0.25153 & 10.5 & 93.0 \\
+500 & 9 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+500 & 9 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+500 & 9 & \texttt{RPW-Pruned} & OK & 3.7163 & 0.25239 & 10.5 & 56.5 \\
+500 & 9 & \texttt{RPW-fixed} & OK & 22.3172 & 0.25239 & 10.5 & 135.0 \\
+500 & 10 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+500 & 10 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+500 & 10 & \texttt{RPW-Pruned} & OK & 3.6764 & 0.25310 & 11.0 & 79.5 \\
+500 & 10 & \texttt{RPW-fixed} & OK & 39.8720 & 0.25310 & 11.0 & 301.6 \\
+1000 & 2 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+1000 & 2 & \texttt{RPW-LMR} & PARTIAL (1/2) & 4.6286 & 0.23644 & 1.0 & 575.6 \\
+1000 & 2 & \texttt{RPW-Pruned} & OK & 25.2723 & 0.23412 & 10.0 & 228.5 \\
+1000 & 2 & \texttt{RPW-fixed} & OK & 26.0982 & 0.23412 & 10.0 & 312.5 \\
+1000 & 3 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+1000 & 3 & \texttt{RPW-LMR} & PARTIAL (1/2) & 35.0001 & 0.24398 & 1.0 & 888.5 \\
+1000 & 3 & \texttt{RPW-Pruned} & OK & 35.8845 & 0.24172 & 10.0 & 207.4 \\
+1000 & 3 & \texttt{RPW-fixed} & OK & 33.8539 & 0.24172 & 10.0 & 281.6 \\
+1000 & 4 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+1000 & 4 & \texttt{RPW-LMR} & PARTIAL (1/2) & 162.7063 & 0.24813 & 1.0 & 1459.0 \\
+1000 & 4 & \texttt{RPW-Pruned} & OK & 36.0583 & 0.24586 & 10.0 & 208.3 \\
+1000 & 4 & \texttt{RPW-fixed} & OK & 35.8107 & 0.24586 & 10.0 & 230.0 \\
+1000 & 5 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+1000 & 5 & \texttt{RPW-LMR} & FAIL (INT32\_SUPPLY\_OVF/SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+1000 & 5 & \texttt{RPW-Pruned} & OK & 36.9471 & 0.24849 & 10.5 & 184.6 \\
+1000 & 5 & \texttt{RPW-fixed} & OK & 36.9088 & 0.24849 & 10.5 & 226.8 \\
+1000 & 6 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+1000 & 6 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+1000 & 6 & \texttt{RPW-Pruned} & OK & 35.8358 & 0.25032 & 10.5 & 249.4 \\
+1000 & 6 & \texttt{RPW-fixed} & OK & 37.8985 & 0.25032 & 10.5 & 274.0 \\
+1000 & 7 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+1000 & 7 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+1000 & 7 & \texttt{RPW-Pruned} & OK & 33.4959 & 0.25167 & 10.5 & 264.4 \\
+1000 & 7 & \texttt{RPW-fixed} & OK & 37.6228 & 0.25167 & 10.5 & 220.8 \\
+1000 & 8 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+1000 & 8 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+1000 & 8 & \texttt{RPW-Pruned} & OK & 32.8990 & 0.25272 & 11.0 & 242.3 \\
+1000 & 8 & \texttt{RPW-fixed} & OK & 38.5012 & 0.25272 & 11.0 & 214.2 \\
+1000 & 9 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+1000 & 9 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+1000 & 9 & \texttt{RPW-Pruned} & OK & 32.4696 & 0.25357 & 11.0 & 183.0 \\
+1000 & 9 & \texttt{RPW-fixed} & OK & 197.9158 & 0.25357 & 11.0 & 266.9 \\
+1000 & 10 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+1000 & 10 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+1000 & 10 & \texttt{RPW-Pruned} & OK & 28.0905 & 0.25427 & 11.0 & 191.1 \\
+1000 & 10 & \texttt{RPW-fixed} & FAIL (TIMEOUT(>300s)) & --- & --- & --- & --- \\
+2000 & 2 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+2000 & 2 & \texttt{RPW-LMR} & OK & 20.4253 & 0.22955 & 1.0 & 2785.7 \\
+2000 & 2 & \texttt{RPW-Pruned} & OK & 156.4623 & 0.22935 & 10.0 & 644.2 \\
+2000 & 2 & \texttt{RPW-fixed} & OK & 147.8778 & 0.22935 & 10.0 & 716.0 \\
+2000 & 3 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+2000 & 3 & \texttt{RPW-LMR} & OK & 159.9087 & 0.23659 & 1.0 & 4233.7 \\
+2000 & 3 & \texttt{RPW-Pruned} & OK & 240.9680 & 0.23655 & 10.0 & 442.0 \\
+2000 & 3 & \texttt{RPW-fixed} & OK & 220.1778 & 0.23655 & 10.0 & 784.9 \\
+2000 & 4 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+2000 & 4 & \texttt{RPW-LMR} & OK & 1043.3582 & 0.24043 & 1.0 & 6465.7 \\
+2000 & 4 & \texttt{RPW-Pruned} & OK & 262.2532 & 0.24042 & 10.0 & 839.2 \\
+2000 & 4 & \texttt{RPW-fixed} & OK & 244.9670 & 0.24042 & 10.0 & 1036.4 \\
+2000 & 5 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+2000 & 5 & \texttt{RPW-LMR} & FAIL (INT32\_SUPPLY\_OVF) & --- & --- & --- & --- \\
+2000 & 5 & \texttt{RPW-Pruned} & OK & 276.2121 & 0.24285 & 10.0 & 743.2 \\
+2000 & 5 & \texttt{RPW-fixed} & OK & 268.4116 & 0.24285 & 10.0 & 813.0 \\
+2000 & 6 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+2000 & 6 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+2000 & 6 & \texttt{RPW-Pruned} & OK & 271.1429 & 0.24452 & 10.0 & 700.2 \\
+2000 & 6 & \texttt{RPW-fixed} & OK & 268.5659 & 0.24452 & 10.0 & 786.9 \\
+2000 & 7 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+2000 & 7 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+2000 & 7 & \texttt{RPW-Pruned} & OK & 266.8286 & 0.24574 & 10.0 & 841.7 \\
+2000 & 7 & \texttt{RPW-fixed} & OK & 281.6473 & 0.24574 & 10.0 & 786.3 \\
+2000 & 8 & \texttt{RPW-ICML-Pub} & FAIL (SKIP(32b\_OVF)) & --- & --- & --- & --- \\
+2000 & 8 & \texttt{RPW-LMR} & FAIL (SKIP(PREV\_FAIL)) & --- & --- & --- & --- \\
+2000 & 8 & \texttt{RPW-Pruned} & OK & 252.2496 & 0.24668 & 10.0 & 940.8 \\
+2000 & 8 & \texttt{RPW-fixed} & OK & 275.4972 & 0.24668 & 10.0 & 915.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
