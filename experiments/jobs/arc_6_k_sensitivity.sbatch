@@ -5,7 +5,6 @@
 #SBATCH --error=slurm_rpw_ksens_%j.err
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=16G
 #SBATCH --time=06:00:00
 
 # NCSU ARC (arc.csc.ncsu.edu) Slurm compliance:
