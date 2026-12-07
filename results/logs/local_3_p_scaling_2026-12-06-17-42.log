@@ -1,0 +1,6 @@
+[2026-12-06 17:42:47] START exp_p_scaling_limit.py --suite comparison comparison-uniform pruned --heap=-Xmx12g
+Traceback (most recent call last):
+  File "C:\Users\15024\Documents\FasterRPWExpanded\experiments\exp_p_scaling_limit.py", line 55, in <module>
+    from experiments._exp_utils import get_python_rss_mb, resolve_suite_names as _resolve_suites
+ModuleNotFoundError: No module named 'experiments'
+[2026-12-06 17:42:48] END exp_p_scaling_limit.py (rc=1)

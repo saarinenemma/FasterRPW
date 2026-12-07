@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$(pwd)"
 # Local <=1-hour benchmark runner for benchmark_icml_repro.py
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT" || exit 1

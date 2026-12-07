@@ -452,13 +452,44 @@ if "torch" not in sys.modules:
 import jpype
 import jpype.imports
 
+import glob
+
+_orig_get_default_jvm = jpype.getDefaultJVMPath
+
+def _find_jvm_fallback():
+    try:
+        return _orig_get_default_jvm()
+    except Exception:
+        pass
+    java_home = os.environ.get("JAVA_HOME", "")
+    candidates = []
+    if java_home:
+        candidates.append(os.path.join(java_home, "bin", "server", "jvm.dll"))
+    for pattern in [
+        "C:/Program Files/Java/*/bin/server/jvm.dll",
+        "C:/Program Files/Eclipse Adoptium/*/bin/server/jvm.dll",
+        "C:/Program Files/Microsoft/*/bin/server/jvm.dll",
+        "C:/Program Files/Amazon Corretto/*/bin/server/jvm.dll",
+        "C:/Program Files/Zulu/*/bin/server/jvm.dll",
+    ]:
+        candidates.extend(glob.glob(pattern))
+    for c in candidates:
+        if os.path.isfile(c):
+            return c
+    return None
+
 jar_abs = os.path.abspath("./optimaltransport.jar")
 _orig_start = jpype.startJVM
 def _safe_start(*a, **kw):
     if not jpype.isJVMStarted():
-        res = _orig_start("-Xmx12g", classpath=[jar_abs])
+        jvm_path = _find_jvm_fallback()
+        if jvm_path:
+            res = _orig_start(jvm_path, "-Xmx12g", classpath=[jar_abs])
+        else:
+            res = _orig_start("-Xmx12g", classpath=[jar_abs])
         sys.modules["optimaltransport"] = jpype.JPackage("optimaltransport")
         return res
+jpype.getDefaultJVMPath = _find_jvm_fallback
 jpype.startJVM = _safe_start
 
 from jpype import JArray, JDouble

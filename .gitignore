@@ -7,3 +7,7 @@ results/*.csv
 *.egg-info/
 build/
 dist/
+
+# Web portal build artifacts
+web/node_modules/
+web/dist/

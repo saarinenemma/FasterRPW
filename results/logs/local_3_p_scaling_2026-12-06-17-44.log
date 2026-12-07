@@ -1,0 +1,20 @@
+[2026-12-06 17:44:48] START exp_p_scaling_limit.py --suite comparison comparison-uniform pruned --heap=-Xmx12g
+[PubRepo] Verified immutable publication snapshot: C:\Users\15024\Documents\FasterRPW-pub @ aa7947f (v1.0-icml2025-pub)
+=== Running SuiteP1_HalfSpaceComparison ===
+Dataset=half_space | n=[500, 1000, 2000] | p=2..10 | delta=0.1 | trials=2 | fixed_timeout=300.0s
+Writing results to: results/exp_p_scaling_limit_SuiteP1_HalfSpaceComparison_2026-12-06-17-44.csv
+
+    n  p tr | Method             | Status             |   w_hat |  Wall(s)  Java(s) Prune% BigInt  JVM(MB)
+----------------------------------------------------------------------------------------------------------
+  500  2  0 | RPW_Pruned         | OK                 |  0.2310 |    5.146    5.019   2.6%   0/10     91.9
+  500  2  0 | RPW_ICML_Fixed     | OK                 |  0.2310 |    4.059    3.981   0.0%   0/10     59.3
+  500  2  0 | RPW_ICML_PubRepo   | OK                 |  0.2310 |    4.563    4.331   0.0%      -      0.0
+  500  2  0 | RPW_LMR            | OK                 |  0.2312 |    1.760    1.691   0.0%    0/1    119.9
+  500  3  0 | RPW_Pruned         | OK                 |  0.2384 |    5.492    5.446  17.8%   0/10    115.1
+  500  3  0 | RPW_ICML_Fixed     | OK                 |  0.2384 |    4.397    4.286   0.0%   0/10     79.9
+  500  3  0 | RPW_ICML_PubRepo   | OK                 |  0.2384 |    4.765    4.617   0.0%      -      0.0
+  500  3  0 | RPW_LMR            | OK                 |  0.2384 |    6.687    6.609   0.0%    0/1    185.9
+  500  4  0 | RPW_Pruned         | OK                 |  0.2424 |    4.712    4.637  33.2%   0/10     92.4
+  500  4  0 | RPW_ICML_Fixed     | OK                 |  0.2424 |    4.436    4.376   0.0%   0/10     88.2
+  500  4  0 | RPW_ICML_PubRepo   | OK                 |  0.2424 |    4.142    3.991   0.0%      -      0.0
+  500  4  0 | RPW_LMR            | OK                 |  0.2424 |   18.445   18.389   0.0%    0/1    272.9
