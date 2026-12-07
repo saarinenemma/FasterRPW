@@ -12,6 +12,10 @@ INTERNAL DEPENDENCIES (Files this file imports/refers to):
   - experiments/exp_large_n_scaling.py
 - experiments/exp_k_sensitivity.py
 - experiments/exp_external_baselines.py
+- experiments/plot_external_baselines.py
+- experiments/plot_all.py
+- experiments/plot_large_n_scaling.py
+- experiments/plot_extended_suites.py
 
 REFERENCED BY (Internal files that import/call/reference this file):
   - CONTRIBUTING.md

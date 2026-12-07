@@ -8,6 +8,8 @@ INTERNAL DEPENDENCIES:
 REFERENCED BY:
   - experiments/jobs/local_6_k_sensitivity.sh
   - experiments/jobs/arc_6_k_sensitivity.sbatch
+  - experiments/plot_all.py
+
 ENTRY POINT / MAIN API:
   - main() CLI: python -u experiments/plot_k_sensitivity.py
 """

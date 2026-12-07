@@ -10,6 +10,8 @@ INTERNAL DEPENDENCIES (Files this file imports/refers to):
 REFERENCED BY (Internal files that import/call/reference this file):
   - None (top-level CLI / standalone entry point)
 
+  - experiments/plot_all.py
+
 ENTRY POINT / MAIN API:
   main() -> CLI args: --csv / --out-dir to load dimension-scaling CSVs and render PDF/PNG plots.
 ================================================================================

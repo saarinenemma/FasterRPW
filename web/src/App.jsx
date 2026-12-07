@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import repoData from './data/repoData.json';
 import initialContent from './data/portalContent.json';
-import { MathBlock } from './components/MathBlock';
+import { MathBlock, RichMathText } from './components/MathBlock';
 import { CodeViewer } from './components/CodeViewer';
 import { CsvTable } from './components/CsvTable';
 
@@ -75,31 +75,40 @@ function EditableText({
   inputClassName = '',
 }) {
   if (!isAdmin) {
-    return <span className={className}>{value}</span>;
+    return <RichMathText text={value} className={className} />;
   }
 
   const baseEditStyles =
-    'w-full rounded-lg border border-indigo-300 bg-indigo-50/40 px-2.5 py-1.5 text-slate-900 focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition';
+    'w-full rounded-lg border border-indigo-300 bg-indigo-50/40 px-2.5 py-1.5 text-slate-900 font-mono text-xs focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition';
 
-  if (multiline) {
-    const rows = Math.max(2, Math.min(8, Math.ceil((value || '').length / 85)));
-    return (
-      <textarea
-        value={value || ''}
-        rows={rows}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${baseEditStyles} leading-relaxed ${inputClassName}`}
-      />
-    );
-  }
+  const hasMath = /\$.+?\$/.test(value || '');
 
   return (
-    <input
-      type="text"
-      value={value || ''}
-      onChange={(e) => onChange(e.target.value)}
-      className={`${baseEditStyles} ${inputClassName}`}
-    />
+    <div className="space-y-1.5 w-full">
+      {multiline ? (
+        <textarea
+          value={value || ''}
+          rows={Math.max(2, Math.min(8, Math.ceil((value || '').length / 85)))}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${baseEditStyles} leading-relaxed ${inputClassName}`}
+        />
+      ) : (
+        <input
+          type="text"
+          value={value || ''}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${baseEditStyles} ${inputClassName}`}
+        />
+      )}
+      {hasMath && (
+        <div className="rounded-md bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-indigo-600 mr-1.5">
+            KaTeX Preview:
+          </span>
+          <RichMathText text={value} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -598,6 +607,72 @@ export default function App() {
                   <StatusBadge status={selectedAlgo.status} />
                 </div>
 
+                {selectedAlgo.scalingProfile && (
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                      Solver Regime, Scaling Laws ($p, d, n$) &amp; Metric Spaces
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className="bg-white rounded-lg border border-slate-200 p-3">
+                        <span className="font-semibold text-indigo-700 block mb-0.5">Dependence on Order $p$</span>
+                        <EditableText
+                          isAdmin={isAdmin}
+                          multiline
+                          value={selectedAlgo.scalingProfile.pScaling}
+                          onChange={(val) =>
+                            updateAlgorithm(selectedAlgo.id, 'scalingProfile', {
+                              ...selectedAlgo.scalingProfile,
+                              pScaling: val,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="bg-white rounded-lg border border-slate-200 p-3">
+                        <span className="font-semibold text-indigo-700 block mb-0.5">Dependence on Dimension $d$</span>
+                        <EditableText
+                          isAdmin={isAdmin}
+                          multiline
+                          value={selectedAlgo.scalingProfile.dScaling}
+                          onChange={(val) =>
+                            updateAlgorithm(selectedAlgo.id, 'scalingProfile', {
+                              ...selectedAlgo.scalingProfile,
+                              dScaling: val,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="bg-white rounded-lg border border-slate-200 p-3">
+                        <span className="font-semibold text-indigo-700 block mb-0.5">Dependence on Sample Size $n$</span>
+                        <EditableText
+                          isAdmin={isAdmin}
+                          multiline
+                          value={selectedAlgo.scalingProfile.nScaling}
+                          onChange={(val) =>
+                            updateAlgorithm(selectedAlgo.id, 'scalingProfile', {
+                              ...selectedAlgo.scalingProfile,
+                              nScaling: val,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="bg-white rounded-lg border border-slate-200 p-3">
+                        <span className="font-semibold text-indigo-700 block mb-0.5">Supported Metric Spaces &amp; Sweet Spot</span>
+                        <EditableText
+                          isAdmin={isAdmin}
+                          multiline
+                          value={selectedAlgo.scalingProfile.metricSpaces}
+                          onChange={(val) =>
+                            updateAlgorithm(selectedAlgo.id, 'scalingProfile', {
+                              ...selectedAlgo.scalingProfile,
+                              metricSpaces: val,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="border-t border-slate-100 pt-4">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                     Background & Notes
@@ -638,6 +713,14 @@ export default function App() {
                       />
                     </h3>
                     <MathBlock tex={selectedAlgo.proofTex} />
+                    {isAdmin && (
+                      <EditableText
+                        isAdmin={isAdmin}
+                        value={selectedAlgo.proofTex}
+                        onChange={(val) => updateAlgorithm(selectedAlgo.id, 'proofTex', val)}
+                        inputClassName="text-xs font-mono"
+                      />
+                    )}
                     <div className="text-sm text-slate-700 leading-relaxed">
                       <EditableText
                         isAdmin={isAdmin}
@@ -809,6 +892,14 @@ export default function App() {
                       />
                     </h3>
                     <MathBlock tex={selectedExp.proofTex} />
+                    {isAdmin && (
+                      <EditableText
+                        isAdmin={isAdmin}
+                        value={selectedExp.proofTex}
+                        onChange={(val) => updateExperiment(selectedExp.id, 'proofTex', val)}
+                        inputClassName="text-xs font-mono"
+                      />
+                    )}
                   </div>
                 )}
 

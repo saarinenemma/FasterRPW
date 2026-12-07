@@ -15,6 +15,8 @@ INTERNAL DEPENDENCIES (Files this file imports/refers to):
 REFERENCED BY (Internal files that import/call/reference this file):
   - None (top-level visualization CLI entry point)
 
+  - experiments/plot_all.py
+
 ENTRY POINT / MAIN API:
   main() -> CLI args: --out-dir (default: results/plots), --heap (default: -Xmx4g), --seed (default: 42), --gif (optional animated GIF export).
 ================================================================================

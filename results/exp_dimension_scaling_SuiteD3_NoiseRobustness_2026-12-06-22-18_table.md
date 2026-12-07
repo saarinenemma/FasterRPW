@@ -1,0 +1,52 @@
+# Dimension ($d$) Scaling Summary
+
+| Geometry | Regime | $n$ | $p$ | $d$ | Solver | Status | Wall (s) | $\hat{w}$ | Full $W_p$ | Rec. Err | Prune % | Dist CV |
+|:---|:---|---:|---:|---:|:---|:---|---:|---:|---:|---:|---:|---:|
+| embedded_manifold | clean | 400 | 2 | 2 | `RPW-Pruned` | OK | 0.0861 | 0.0304 | 0.0700 | - | 39.0% | 0.552 |
+| embedded_manifold | clean | 400 | 2 | 2 | `RPW-fixed` | OK | 0.0684 | 0.0304 | 0.0700 | - | 0.0% | 0.552 |
+| embedded_manifold | clean | 400 | 2 | 8 | `RPW-Pruned` | OK | 0.0892 | 0.0209 | 0.0510 | - | 52.6% | 0.552 |
+| embedded_manifold | clean | 400 | 2 | 8 | `RPW-fixed` | OK | 0.0658 | 0.0209 | 0.0510 | - | 0.0% | 0.552 |
+| embedded_manifold | clean | 400 | 2 | 32 | `RPW-Pruned` | OK | 0.1006 | 0.0380 | 0.0782 | - | 35.1% | 0.552 |
+| embedded_manifold | clean | 400 | 2 | 32 | `RPW-fixed` | OK | 0.0834 | 0.0380 | 0.0782 | - | 0.0% | 0.552 |
+| embedded_manifold | clean | 400 | 2 | 128 | `RPW-Pruned` | OK | 0.1004 | 0.0404 | 0.0782 | - | 37.3% | 0.551 |
+| embedded_manifold | clean | 400 | 2 | 128 | `RPW-fixed` | OK | 0.0823 | 0.0404 | 0.0782 | - | 0.0% | 0.551 |
+| embedded_manifold | dense_static | 400 | 2 | 2 | `RPW-Pruned` | OK | 0.2659 | 0.0689 | 0.0775 | 0.0385 | 14.7% | 0.514 |
+| embedded_manifold | dense_static | 400 | 2 | 2 | `RPW-fixed` | OK | 0.2369 | 0.0689 | 0.0775 | 0.0385 | 0.0% | 0.514 |
+| embedded_manifold | dense_static | 400 | 2 | 8 | `RPW-Pruned` | OK | 0.3450 | 0.1004 | 0.0873 | 0.0795 | 11.3% | 0.489 |
+| embedded_manifold | dense_static | 400 | 2 | 8 | `RPW-fixed` | OK | 0.3324 | 0.1004 | 0.0873 | 0.0795 | 0.0% | 0.489 |
+| embedded_manifold | dense_static | 400 | 2 | 32 | `RPW-Pruned` | OK | 0.2864 | 0.1103 | 0.1107 | 0.0723 | 10.9% | 0.484 |
+| embedded_manifold | dense_static | 400 | 2 | 32 | `RPW-fixed` | OK | 0.2820 | 0.1103 | 0.1107 | 0.0723 | 0.0% | 0.484 |
+| embedded_manifold | dense_static | 400 | 2 | 128 | `RPW-Pruned` | OK | 0.2317 | 0.1146 | 0.1135 | 0.0742 | 11.1% | 0.482 |
+| embedded_manifold | dense_static | 400 | 2 | 128 | `RPW-fixed` | OK | 0.2304 | 0.1146 | 0.1135 | 0.0742 | 0.0% | 0.482 |
+| embedded_manifold | outlier_10pct | 400 | 2 | 2 | `RPW-Pruned` | OK | 0.0895 | 0.0968 | 0.3710 | 0.0665 | 17.5% | 0.782 |
+| embedded_manifold | outlier_10pct | 400 | 2 | 2 | `RPW-fixed` | OK | 0.0856 | 0.0968 | 0.3710 | 0.0664 | 0.0% | 0.782 |
+| embedded_manifold | outlier_10pct | 400 | 2 | 8 | `RPW-Pruned` | OK | 0.0869 | 0.0964 | 0.3402 | 0.0755 | 16.5% | 0.711 |
+| embedded_manifold | outlier_10pct | 400 | 2 | 8 | `RPW-fixed` | OK | 0.0827 | 0.0964 | 0.3402 | 0.0755 | 0.0% | 0.711 |
+| embedded_manifold | outlier_10pct | 400 | 2 | 32 | `RPW-Pruned` | OK | 0.1014 | 0.0974 | 0.3220 | 0.0595 | 15.5% | 0.648 |
+| embedded_manifold | outlier_10pct | 400 | 2 | 32 | `RPW-fixed` | OK | 0.0973 | 0.0974 | 0.3220 | 0.0594 | 0.0% | 0.648 |
+| embedded_manifold | outlier_10pct | 400 | 2 | 128 | `RPW-Pruned` | OK | 0.1174 | 0.0981 | 0.3263 | 0.0577 | 15.0% | 0.659 |
+| embedded_manifold | outlier_10pct | 400 | 2 | 128 | `RPW-fixed` | OK | 0.1092 | 0.0981 | 0.3263 | 0.0577 | 0.0% | 0.659 |
+| uniform | clean | 400 | 2 | 2 | `RPW-Pruned` | OK | 0.2966 | 0.0508 | 0.0489 | - | 14.2% | 0.475 |
+| uniform | clean | 400 | 2 | 2 | `RPW-fixed` | OK | 0.2140 | 0.0508 | 0.0489 | - | 0.0% | 0.475 |
+| uniform | clean | 400 | 2 | 8 | `RPW-Pruned` | OK | 1.0203 | 0.2092 | 0.1718 | - | 4.5% | 0.219 |
+| uniform | clean | 400 | 2 | 8 | `RPW-fixed` | OK | 0.8258 | 0.2092 | 0.1718 | - | 0.0% | 0.219 |
+| uniform | clean | 400 | 2 | 32 | `RPW-Pruned` | OK | 1.0935 | 0.3456 | 0.2951 | - | 3.1% | 0.106 |
+| uniform | clean | 400 | 2 | 32 | `RPW-fixed` | OK | 0.9267 | 0.3456 | 0.2951 | - | 0.0% | 0.106 |
+| uniform | clean | 400 | 2 | 128 | `RPW-Pruned` | OK | 0.9032 | 0.4073 | 0.3538 | - | 3.0% | 0.052 |
+| uniform | clean | 400 | 2 | 128 | `RPW-fixed` | OK | 0.7795 | 0.4073 | 0.3538 | - | 0.0% | 0.052 |
+| uniform | dense_static | 400 | 2 | 2 | `RPW-Pruned` | OK | 0.3186 | 0.0545 | 0.0522 | 0.0040 | 14.6% | 0.477 |
+| uniform | dense_static | 400 | 2 | 2 | `RPW-fixed` | OK | 0.2278 | 0.0545 | 0.0522 | 0.0040 | 0.0% | 0.477 |
+| uniform | dense_static | 400 | 2 | 8 | `RPW-Pruned` | OK | 1.0107 | 0.2148 | 0.1774 | 0.0055 | 4.8% | 0.221 |
+| uniform | dense_static | 400 | 2 | 8 | `RPW-fixed` | OK | 0.8307 | 0.2148 | 0.1774 | 0.0055 | 0.0% | 0.221 |
+| uniform | dense_static | 400 | 2 | 32 | `RPW-Pruned` | OK | 1.0805 | 0.3509 | 0.3012 | 0.0052 | 3.5% | 0.108 |
+| uniform | dense_static | 400 | 2 | 32 | `RPW-fixed` | OK | 0.9522 | 0.3509 | 0.3012 | 0.0052 | 0.0% | 0.108 |
+| uniform | dense_static | 400 | 2 | 128 | `RPW-Pruned` | OK | 0.8450 | 0.4125 | 0.3605 | 0.0052 | 3.6% | 0.053 |
+| uniform | dense_static | 400 | 2 | 128 | `RPW-fixed` | OK | 0.7950 | 0.4125 | 0.3605 | 0.0052 | 0.0% | 0.053 |
+| uniform | outlier_10pct | 400 | 2 | 2 | `RPW-Pruned` | OK | 0.3004 | 0.0625 | 0.0752 | 0.0116 | 12.8% | 0.480 |
+| uniform | outlier_10pct | 400 | 2 | 2 | `RPW-fixed` | OK | 0.2339 | 0.0625 | 0.0752 | 0.0116 | 0.0% | 0.480 |
+| uniform | outlier_10pct | 400 | 2 | 8 | `RPW-Pruned` | OK | 0.9822 | 0.2137 | 0.2014 | 0.0044 | 4.9% | 0.239 |
+| uniform | outlier_10pct | 400 | 2 | 8 | `RPW-fixed` | OK | 0.8262 | 0.2137 | 0.2014 | 0.0044 | 0.0% | 0.239 |
+| uniform | outlier_10pct | 400 | 2 | 32 | `RPW-Pruned` | OK | 1.0637 | 0.3478 | 0.3179 | 0.0021 | 3.4% | 0.148 |
+| uniform | outlier_10pct | 400 | 2 | 32 | `RPW-fixed` | OK | 0.9320 | 0.3478 | 0.3179 | 0.0021 | 0.0% | 0.148 |
+| uniform | outlier_10pct | 400 | 2 | 128 | `RPW-Pruned` | OK | 0.8771 | 0.4082 | 0.3736 | 0.0009 | 3.2% | 0.117 |
+| uniform | outlier_10pct | 400 | 2 | 128 | `RPW-fixed` | OK | 0.7796 | 0.4082 | 0.3736 | 0.0009 | 0.0% | 0.117 |
