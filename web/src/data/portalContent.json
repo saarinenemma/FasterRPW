@@ -1,0 +1,270 @@
+{
+  "ALGORITHMS": [
+    {
+      "id": "rpw-pruned",
+      "name": "RPW-Pruned (Exact Pruned / k-NN Solver)",
+      "status": "Implemented",
+      "category": "Core Contribution",
+      "summary": "Exact and near-exact p-RPW solver built atop our ICML 2025 framework that prunes the dense O(n^2) bipartite cost matrix using threshold-bounded radius/k-NN filtering before invoking the Gabow-Tarjan / push-relabel core.",
+      "bio": "Developed as our primary algorithmic advance beyond the ICML 2025 solvers. Because RPW caps transport cost at the penalty threshold, pairwise edges exceeding the active cost radius can never participate in an optimal matching and are pruned prior to graph construction.",
+      "pseudocode": "Input: Point clouds X, Y; weights a, b; order p; penalty k\n1. Compute active cost threshold T = (2 * k)^p  (or active radius r_max)\n2. Build sparse bipartite graph G = (X U Y, E) keeping only edges with d(x_i, y_j)^p <= T\n3. Attach dummy / unmatchable sink edges with cost proportional to penalty k\n4. Solve exact min-cost flow on sparse G (with BigInteger scaling if p is large)\n5. Return p-th root of optimal objective value",
+      "codeFiles": [
+        "src/faster_rpw/__init__.py",
+        "experiments/_solver_wrappers.py"
+      ],
+      "proofTitle": "Edge-Pruning Optimality Invariant",
+      "proofTex": "\\forall (x_i, y_j) \\in X \\times Y, \\quad d(x_i, y_j)^p > 2 \\cdot c_{\\text{drop}} \\implies f^*_{ij} = 0",
+      "proofNotes": "Any edge whose transport cost exceeds the combined cost of leaving both endpoints unmatched (or routing through the dummy node) is strictly suboptimal. Removing it preserves exactness while reducing graph density from O(n^2) to O(n * deg).",
+      "relatedExperiments": [
+        "exp-icml-repro",
+        "exp-extended-suites",
+        "exp-k-sensitivity"
+      ]
+    },
+    {
+      "id": "icml-fixed",
+      "name": "RPW-Fixed (ICML 2025 Delta-Approximate Solver)",
+      "status": "Implemented",
+      "category": "ICML 2025 Additive Approximation",
+      "summary": "Our ICML 2025 delta-approximate (additive approximation) Java solver, hardened with BigInteger overflow protection for high-p regimes and corrected half-space/scaling logic.",
+      "bio": "Co-developed for our ICML 2025 publication to compute a guaranteed delta-additive approximation of RPW_p while resolving silent 64-bit integer overflows discovered when scaling distances raised to high powers (p >= 8). Switches dynamically to arbitrary-precision BigInteger arithmetic when scaled edge weights exceed Long.MAX_VALUE.",
+      "pseudocode": "Input: Cost matrix C, supplies a, b, exponent p, additive tolerance delta, scale factor S\n1. Quantize edge costs to additive resolution governed by delta\n2. Check if max(C)^p * S overflows 64-bit signed long\n3. If overflow risk -> route to BigInteger push-relabel engine\n4. Run scaling push-relabel with half-space feasibility checks\n5. Return delta-approximate RPW_p estimate",
+      "codeFiles": [
+        "experiments/_solver_wrappers.py"
+      ],
+      "proofTitle": "Additive Delta-Approximation & Linear-p Scaling",
+      "proofTex": "\\left| \\widehat{\\text{RPW}}_p^{\\text{fixed}} - \\text{RPW}_p^* \\right| \\le \\delta, \\qquad \\text{Phases} = \\lceil \\log_2(C_{\\max}^p \\cdot S) \\rceil = \\Theta(p)",
+      "proofNotes": "RPW-Fixed provides an additive delta-approximation rather than an exact continuous LP optimum. Because cost-scaling halves epsilon each phase starting from C_max^p, phase count grows linearly in p, explaining the runtime slope observed in high-p stress tests.",
+      "relatedExperiments": [
+        "exp-p-scaling",
+        "exp-icml-repro",
+        "exp-extended-suites"
+      ]
+    },
+    {
+      "id": "icml-pub",
+      "name": "RPW-ICML-Pub (ICML 2025 Published Snapshot)",
+      "status": "Implemented",
+      "category": "ICML 2025 Reference Snapshot",
+      "summary": "Unmodified May 29, 2025 publication snapshot from our ICML 2025 release (FasterRPW-pub), isolated in its own subprocess for apples-to-apples reproduction benchmarking.",
+      "bio": "Preserved verbatim as the immutable ICML 2025 publication baseline. Documents both the original runtime profile on dense bipartite graphs and the exact numerical breakdown points at high Wasserstein exponents p.",
+      "pseudocode": "Input: Dense cost matrix C, supplies a, b, parameters (p, k)\n1. Construct complete bipartite graph on n x n nodes\n2. Quantize costs to 64-bit long integers\n3. Execute original ICML 2025 Java push-relabel solver via isolated subprocess wrapper",
+      "codeFiles": [
+        "experiments/_solver_wrappers.py"
+      ],
+      "proofTitle": "Published Complexity Bound",
+      "proofTex": "T_{\\text{pub}}(n, p) = \\tilde{O}\\!\\left(n^2 \\cdot \\log(C_{\\max}^p)\\right)",
+      "proofNotes": "Dense graph construction forces O(n^2) memory and edge scans even when the penalty threshold k only permits local matches.",
+      "relatedExperiments": [
+        "exp-icml-repro",
+        "exp-p-scaling",
+        "exp-extended-suites"
+      ]
+    },
+    {
+      "id": "rpw-lmr",
+      "name": "RPW-LMR (ICML 2024 Heritage Baseline)",
+      "status": "External Reference",
+      "category": "ICML 2024 Previous Best-Known",
+      "summary": "External heritage algorithm from ICML 2024 included strictly as the previous best-known literature baseline for benchmarking; neither designed nor implemented as part of this project.",
+      "bio": "Represents the prior state-of-the-art RPW solver from ICML 2024 before our ICML 2025 work began. Evaluated strictly as an external black-box reference in reproduction and scaling tables.",
+      "pseudocode": "External ICML 2024 reference implementation (LMR heritage solver)\nEvaluated on identical benchmark instances and metrics for literature comparison.",
+      "codeFiles": [],
+      "proofTitle": "Literature Benchmarking Role",
+      "proofTex": "\\text{Speedup} = \\frac{T_{\\text{LMR-2024}}(n, p)}{T_{\\text{RPW-Pruned}}(n, p)}",
+      "proofNotes": "Serves as a historical ICML 2024 reference point to measure empirical progress across our ICML 2025 solvers and RPW-Pruned.",
+      "relatedExperiments": [
+        "exp-icml-repro",
+        "exp-p-scaling"
+      ]
+    },
+    {
+      "id": "vp-tree-pruning",
+      "name": "VP-Tree Spatial Pruning",
+      "status": "Planned",
+      "category": "Upcoming Optimization",
+      "summary": "Metric-space Vantage-Point Tree index to accelerate threshold radius queries for RPW-Pruned in arbitrary metric spaces (beyond Euclidean KD-Trees).",
+      "bio": "Planned to generalize RPW-Pruned threshold filtering to non-Euclidean metrics (e.g., L1, cosine, or graph shortest-path distances) without falling back to O(n^2) pairwise distance computation.",
+      "pseudocode": "Input: Metric space (X, d), radius r\n1. Recursively partition points by median distance mu to vantage point v\n2. At query time, prune left/right subtrees using triangle inequality |d(q, v) - mu| > r",
+      "codeFiles": [],
+      "proofTitle": "Triangle-Inequality Subtree Pruning",
+      "proofTex": "d(q, v) + r < \\mu \\implies \\text{prune outer subtree}; \\quad d(q, v) - r > \\mu \\implies \\text{prune inner subtree}",
+      "proofNotes": "Exact for any valid metric d satisfying the triangle inequality.",
+      "relatedExperiments": []
+    },
+    {
+      "id": "1d-exact-rpw",
+      "name": "1D Exact RPW Solver",
+      "status": "Planned",
+      "category": "Upcoming Specialization",
+      "summary": "Specialized O(n log n) exact solver for 1-dimensional distributions exploiting order-preserving monotonicity.",
+      "bio": "Planned for 1D time-series and sliced-RPW applications where general bipartite graph solvers are unnecessary.",
+      "pseudocode": "Input: Sorted 1D supports x_1 <= ... <= x_n, y_1 <= ... <= y_m\n1. Sweep-line / dynamic programming over active unmatched mass within window k",
+      "codeFiles": [],
+      "proofTitle": "Monotonicity in 1D Optimal Transport",
+      "proofTex": "x_i < x_{i'} \\land y_j < y_{j'} \\implies c(x_i, y_j) + c(x_{i'}, y_{j'}) \\le c(x_i, y_{j'}) + c(x_{i'}, y_j)",
+      "proofNotes": "Non-crossing optimal plans eliminate the need for general 2D bipartite flow.",
+      "relatedExperiments": []
+    }
+  ],
+  "EXPERIMENTS": [
+    {
+      "id": "exp-icml-repro",
+      "title": "ICML 2025 Reproduction Benchmark",
+      "status": "Completed",
+      "file": "experiments/benchmark_icml_repro.py",
+      "csvMatch": "benchmark_icml_repro",
+      "design": "Reproduces the core ICML 2025 benchmark suites (OracleCheck, DependenceOnP, DependenceOnD) comparing Exact RPW LP, exact RPW-Pruned, our ICML 2025 delta-approximate RPW-Fixed, the isolated ICML 2025 RPW-ICML-Pub snapshot, and the external ICML 2024 RPW-LMR heritage baseline.",
+      "analysis": "RPW-Pruned preserves exact objective agreement against the LP oracle while substantially reducing graph density, Gabow-Tarjan iterations, and wall-clock runtime; RPW-Fixed stays within its guaranteed delta-additive error bound.",
+      "proofTitle": "Exact vs. Delta-Approximate Verification",
+      "proofTex": "\\left| \\text{RPW}_p^{\\text{Pruned}} - \\text{RPW}_p^{\\text{LP}} \\right| \\le 10^{-9}, \\qquad \\left| \\text{RPW}_p^{\\text{Fixed}} - \\text{RPW}_p^{\\text{LP}} \\right| \\le \\delta",
+      "relatedAlgorithms": [
+        "rpw-pruned",
+        "icml-fixed",
+        "icml-pub",
+        "rpw-lmr"
+      ]
+    },
+    {
+      "id": "exp-extended-suites",
+      "title": "Extended Geometry, Adversarial & Dimension Suites",
+      "status": "Completed",
+      "file": "experiments/benchmark_extended_suites.py",
+      "csvMatch": "benchmark_extended",
+      "design": "Stress-tests solvers beyond synthetic uniform clouds across Uniform2D, Normal2D, worst-case Adversarial outlier geometries, MNIST image distributions, and high-dimensional concentration/noise regimes (Suites D1-D3).",
+      "analysis": "Demonstrates that threshold-based edge pruning in RPW-Pruned remains effective on structured and real-world distributions while exposing worst-case Gabow-Tarjan iteration growth on adversarial point configurations.",
+      "proofTitle": "Norm & Distance Concentration Bound",
+      "proofTex": "\\|x - y\\|_\\infty \\le \\|x - y\\|_2 \\le \\|x - y\\|_1 \\le \\sqrt{d}\\,\\|x - y\\|_2",
+      "relatedAlgorithms": [
+        "rpw-pruned",
+        "icml-fixed",
+        "icml-pub"
+      ]
+    },
+    {
+      "id": "exp-p-scaling",
+      "title": "High-p Scaling Limit Stress Test",
+      "status": "Completed",
+      "file": "experiments/exp_p_scaling_limit.py",
+      "csvMatch": "exp_p_scaling_limit",
+      "design": "Pushes the Wasserstein exponent p to extreme values to stress-test 64-bit integer overflow boundaries, trigger the BigInteger fallback in our ICML 2025 delta-approximate RPW-Fixed solver, and compare RPW-Pruned against RPW-ICML-Pub (ICML 2025) and RPW-LMR (ICML 2024).",
+      "analysis": "Confirms the theoretical linear-p dependence of cost-scaling phases: as p grows, bit-scaling phases scale linearly with p, while unpatched 64-bit arithmetic in the raw ICML 2025 snapshot overflows.",
+      "proofTitle": "Linear-p Scaling Complexity Proof",
+      "proofTex": "N_{\\text{phases}}(p) = \\left\\lceil \\log_2\\!\\left(S \\cdot D_{\\max}^p\\right) \\right\\rceil = p \\log_2(D_{\\max}) + O(1)",
+      "relatedAlgorithms": [
+        "rpw-pruned",
+        "icml-fixed",
+        "icml-pub",
+        "rpw-lmr"
+      ]
+    },
+    {
+      "id": "exp-k-sensitivity",
+      "title": "Penalty k-Sensitivity Sweep",
+      "status": "Completed",
+      "file": "experiments/plot_k_sensitivity.py",
+      "csvMatch": "k_sensitivity",
+      "design": "Sweeps the outlier penalty parameter k from near-zero (aggressive outlier dropping) to diameter-scale (approaching standard Wasserstein) to map the phase transition in edge pruning ratio and solver runtime.",
+      "analysis": "Quantifies the exact crossover regime where RPW-Pruned transitions from O(n) sparse bipartite graphs to dense O(n^2) graphs, showing smooth, predictable runtime behavior across penalty choices.",
+      "proofTitle": "Pruning Density as a Function of k",
+      "proofTex": "|E(k)| = \\left|\\left\\{(i, j) : d(x_i, y_j) \\le 2k\\right\\}\\right|",
+      "relatedAlgorithms": [
+        "rpw-pruned"
+      ]
+    },
+    {
+      "id": "exp-visualizations",
+      "title": "Qualitative Visualizations & Morphing Suite",
+      "status": "Completed",
+      "file": "experiments/plot_transport_visuals.py",
+      "csvMatch": null,
+      "design": "Generates publication-ready figures and animated GIFs illustrating MNIST digit morphing under RPW, outlier (\"snow\") denoising robustness, and the pruned bipartite transport graph.",
+      "analysis": "Visually demonstrates why RPW outperforms standard Wasserstein in the presence of noise: outliers are dropped cleanly at cost k instead of distorting the global transport map.",
+      "proofTitle": null,
+      "proofTex": null,
+      "relatedAlgorithms": [
+        "rpw-pruned"
+      ]
+    }
+  ],
+  "VISUALIZATIONS": [
+    {
+      "id": "vis-mnist-morph-gif",
+      "assetName": "fig_vis1_mnist_morphing.gif",
+      "title": "MNIST Digit Morphing (Animated)",
+      "tag": "Animated GIF",
+      "takeaway": "Shows smooth partial mass transport between two MNIST digits under RPW, where unmatched strokes fade cleanly instead of stretching across the canvas.",
+      "explanation": "Unlike standard Optimal Transport—which forces 100% of mass to travel regardless of distance—RPW allows local strokes with high transport cost to be created or destroyed at penalty k. This animation interpolates along the exact RPW transport plan.",
+      "relatedAlgorithms": [
+        "rpw-pruned"
+      ]
+    },
+    {
+      "id": "vis-augmentations-gif",
+      "assetName": "fig_vis1_augmentations.gif",
+      "title": "Augmentation & Perturbation Dynamics",
+      "tag": "Animated GIF",
+      "takeaway": "Demonstrates how the RPW transport plan adapts continuously under geometric augmentations and localized perturbations.",
+      "explanation": "Tracks how matched vs. dropped mass evolves as a point cloud undergoes transformations, highlighting the stability of the pruned bipartite solution.",
+      "relatedAlgorithms": [
+        "rpw-pruned"
+      ]
+    },
+    {
+      "id": "vis-mnist-morph-png",
+      "assetName": "fig_vis1_mnist_morphing.png",
+      "title": "MNIST Morphing Filmstrip (Static Figure)",
+      "tag": "Paper Figure",
+      "takeaway": "Static multi-panel breakdown of the MNIST morphing trajectory formatted for paper inclusion.",
+      "explanation": "Captures key interpolation timestamps side by side so reviewers can inspect mass conservation on matched regions and controlled mass drop on outlier strokes.",
+      "relatedAlgorithms": [
+        "rpw-pruned"
+      ]
+    },
+    {
+      "id": "vis-snow-denoising",
+      "assetName": "fig_vis2_snow_denoising.png",
+      "title": "Outlier (\"Snow\") Denoising Robustness",
+      "tag": "Paper Figure",
+      "takeaway": "Illustrates RPW ignoring random background \"snow\" outliers while recovering the clean underlying shape correspondence.",
+      "explanation": "Standard Wasserstein distance is notoriously sensitive to even 1% distant outliers because their transport cost scales as d^p. RPW caps each outlier contribution at the penalty threshold, isolating the true signal.",
+      "relatedAlgorithms": [
+        "rpw-pruned"
+      ]
+    },
+    {
+      "id": "vis-pruned-graph",
+      "assetName": "fig_vis3_pruned_bipartite_graph.png",
+      "title": "Pruned vs. Dense Bipartite Graph",
+      "tag": "Paper Figure",
+      "takeaway": "Directly visualizes the core mechanism of RPW-Pruned: eliminating 90%+ of suboptimal long-range edges before solving.",
+      "explanation": "Compares the complete O(n^2) bipartite graph required by our ICML 2025 RPW-ICML-Pub snapshot against the sparse threshold-pruned graph solved by RPW-Pruned, proving visually why runtime drops without sacrificing exactness.",
+      "relatedAlgorithms": [
+        "rpw-pruned",
+        "icml-pub"
+      ]
+    }
+  ],
+  "ENGINEERING_NOTES": [
+    {
+      "title": "Dynamic BigInteger Fallback for High-p Stability",
+      "badge": "Numerical Robustness",
+      "body": "Cost-scaling push-relabel quantizes edge weights as scaled integers S * d(x, y)^p. When p >= 8, even modest pairwise distances overflow 64-bit signed longs, causing silent wrap-around and corrupted flows. Our ICML 2025 delta-approximate RPW-Fixed solver detects overflow risk before graph construction and seamlessly switches to Java BigInteger arithmetic."
+    },
+    {
+      "title": "ICML 2025 Snapshot Isolation vs. RPW-Fixed Delta-Approximation",
+      "badge": "Baseline Integrity",
+      "body": "RPW-ICML-Pub (our May 29, 2025 ICML snapshot) is kept completely untouched in ../FasterRPW-pub and executed via an isolated subprocess wrapper (experiments/_solver_wrappers.py) so published baselines are never contaminated. RPW-Fixed implements our ICML 2025 delta-additive approximation with BigInteger overflow protection and corrected half-space feasibility checks."
+    },
+    {
+      "title": "Automated Smoke Testing & Exactness Audits",
+      "badge": "Code Quality",
+      "body": "All experiment wrappers, JVM discovery fallbacks, and pruning invariants are guarded by automated smoke tests (tests/test_experiments_smoke.py), ensuring refactors cannot silently break exactness against the LP oracle or isolated ICML 2025 publication snapshot."
+    },
+    {
+      "title": "Machine-Readable File Headers & Auto-Syncing Portal",
+      "badge": "Documentation",
+      "body": "Every .py and .java file in the repository carries a standardized header (FILE, PURPOSE, INTERNAL DEPENDENCIES, REFERENCED BY, ENTRY POINT). On every push to main, web/sync_repo_data.py parses these headers, bundles live source code, and updates this portal automatically via GitHub Actions."
+    }
+  ]
+}
