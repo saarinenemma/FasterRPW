@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=rpw_ext
+#SBATCH --partition=turin
 #SBATCH --output=slurm_rpw_ext_%j.out
 #SBATCH --error=slurm_rpw_ext_%j.err
 #SBATCH --ntasks=1
@@ -8,24 +9,21 @@
 #SBATCH --time=23:30:00
 
 # NCSU ARC (arc.csc.ncsu.edu) Slurm compliance:
-#   1. Submit from your home directory (sbatch fails if called from /mnt/beegfs):
-#        cd ~/FasterRPWExpanded && sbatch experiments/jobs/arc_2_extended.sbatch
-#   2. Large CSV outputs & logs are automatically stored in /mnt/beegfs/$USER/FasterRPWExpanded/results
-#      to stay well below the 40GB home directory quota.
+#   Submit ONLY from $HOME (sbatch fails if invoked from /mnt/beegfs):
+#     cd ~/FasterRPWExpanded && sbatch experiments/jobs/arc_2_extended.sbatch
 
 set -euo pipefail
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-cd "${SLURM_SUBMIT_DIR:-$REPO_ROOT}"
+REPO_ROOT="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+cd "$REPO_ROOT"
+export PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}"
 
 if [ -d "/mnt/beegfs" ] && [ -n "${USER:-}" ]; then
     OUT_BASE="/mnt/beegfs/$USER/FasterRPWExpanded/results"
-    mkdir -p "$OUT_BASE/logs"
-    if [ ! -e "results" ]; then
-        ln -s "$OUT_BASE" results
-    fi
+    mkdir -p "$OUT_BASE/logs" "$OUT_BASE/figures" "$OUT_BASE/plots"
+    [ ! -e "results" ] && ln -s "$OUT_BASE" results
 else
     OUT_BASE="results"
-    mkdir -p "$OUT_BASE/logs"
+    mkdir -p "$OUT_BASE/logs" "$OUT_BASE/figures" "$OUT_BASE/plots"
 fi
 
 if [ -f "venv/bin/activate" ]; then

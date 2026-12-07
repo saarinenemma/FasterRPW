@@ -1,28 +1,29 @@
 #!/bin/bash
 #SBATCH --job-name=rpw_ksens
+#SBATCH --partition=turin
 #SBATCH --output=slurm_rpw_ksens_%j.out
 #SBATCH --error=slurm_rpw_ksens_%j.err
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --time=02:00:00
+#SBATCH --time=06:00:00
 
 # NCSU ARC (arc.csc.ncsu.edu) Slurm compliance:
-#   cd ~/FasterRPWExpanded && sbatch experiments/jobs/arc_6_k_sensitivity.sbatch
+#   Submit ONLY from $HOME (sbatch fails if invoked from /mnt/beegfs):
+#     cd ~/FasterRPWExpanded && sbatch experiments/jobs/arc_6_k_sensitivity.sbatch
 
 set -euo pipefail
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-cd "${SLURM_SUBMIT_DIR:-$REPO_ROOT}"
+REPO_ROOT="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+cd "$REPO_ROOT"
+export PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}"
 
 if [ -d "/mnt/beegfs" ] && [ -n "${USER:-}" ]; then
     OUT_BASE="/mnt/beegfs/$USER/FasterRPWExpanded/results"
-    mkdir -p "$OUT_BASE/logs" "$OUT_BASE/plots"
-    if [ ! -e "results" ]; then
-        ln -s "$OUT_BASE" results
-    fi
+    mkdir -p "$OUT_BASE/logs" "$OUT_BASE/figures" "$OUT_BASE/plots"
+    [ ! -e "results" ] && ln -s "$OUT_BASE" results
 else
     OUT_BASE="results"
-    mkdir -p "$OUT_BASE/logs" "$OUT_BASE/plots"
+    mkdir -p "$OUT_BASE/logs" "$OUT_BASE/figures" "$OUT_BASE/plots"
 fi
 
 if [ -f "venv/bin/activate" ]; then
