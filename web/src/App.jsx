@@ -599,6 +599,60 @@ export default function App() {
       )}
 
       {/* Main Content */}
+      {/* Coauthor Passcode Modal */}
+      {showCollabModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-amber-600" />
+                Coauthor Preview Access
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowCollabModal(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Enter the lab coauthor passcode to reveal unpublished algorithms, preliminary benchmarks, and draft figures.
+            </p>
+            <form onSubmit={handleCollabUnlock} className="space-y-3">
+              <input
+                type="password"
+                placeholder="Enter passcode..."
+                value={collabInput}
+                onChange={(e) => setCollabInput(e.target.value)}
+                autoFocus
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+              {collabError && (
+                <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg p-2">
+                  {collabError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowCollabModal(false)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 cursor-pointer"
+                >
+                  Reveal Content
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* TAB 1: ALGORITHMS */}
         {activeTab === 'algorithms' && selectedAlgo && (
