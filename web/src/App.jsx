@@ -24,6 +24,7 @@ import initialContent from './data/portalContent.json';
 import { MathBlock, RichMathText } from './components/MathBlock';
 import { CodeViewer } from './components/CodeViewer';
 import { CsvTable } from './components/CsvTable';
+import { ContentCover, COLLAB_STORAGE_KEY, COLLAB_PASSCODE } from './components/ContentCover';
 
 const GITHUB_OWNER = 'saarinenemma';
 const GITHUB_REPO = 'FasterRPW';
@@ -129,6 +130,28 @@ export default function App() {
   const [isVerifyingAuth, setIsVerifyingAuth] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveBanner, setSaveBanner] = useState(null);
+
+  // Coauthor spoiler-cover state (passcode: Dijkstra)
+  const [isCollabUnlocked, setIsCollabUnlocked] = useState(
+    () => localStorage.getItem(COLLAB_STORAGE_KEY) === 'true'
+  );
+  const [showCollabModal, setShowCollabModal] = useState(false);
+  const [collabInput, setCollabInput] = useState('');
+  const [collabError, setCollabError] = useState('');
+
+  const handleCollabUnlock = (e) => {
+    e.preventDefault();
+    if (collabInput.trim() === COLLAB_PASSCODE) {
+      localStorage.setItem(COLLAB_STORAGE_KEY, 'true');
+      setIsCollabUnlocked(true);
+      setShowCollabModal(false);
+      setCollabInput('');
+      setCollabError('');
+    } else {
+      setCollabError('Incorrect coauthor passcode.');
+    }
+  };
+
 
   const ALGORITHMS = content.ALGORITHMS || [];
   const EXPERIMENTS = content.EXPERIMENTS || [];
@@ -422,6 +445,24 @@ export default function App() {
                 </span>
               )}
 
+              {!isCollabUnlocked && !isAdmin ? (
+                <button
+                  onClick={() => {
+                    setCollabError('');
+                    setShowCollabModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100 transition font-medium cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 text-amber-600" />
+                  Coauthor Preview
+                </button>
+              ) : isCollabUnlocked && !isAdmin ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-medium">
+                  <Unlock className="w-3.5 h-3.5" />
+                  Coauthor Unlocked
+                </span>
+              ) : null}
+
               {!isAdmin ? (
                 <button
                   onClick={() => {
@@ -579,6 +620,7 @@ export default function App() {
             </aside>
 
             <section className="lg:col-span-8 space-y-6">
+              <ContentCover isCovered={Boolean(selectedAlgo.unpublished || selectedAlgo.status === "In Progress" || selectedAlgo.status === "Unpublished")} isUnlocked={isCollabUnlocked || isAdmin} onUnlockClick={() => setShowCollabModal(true)}>
               <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex-1 min-w-[260px] space-y-2">
@@ -760,6 +802,8 @@ export default function App() {
                 )}
               </div>
 
+              </ContentCover>
+
               {/* Actual Code */}
               <div className="space-y-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -824,6 +868,7 @@ export default function App() {
             </aside>
 
             <section className="lg:col-span-8 space-y-6">
+              <ContentCover isCovered={Boolean(selectedExp.unpublished || selectedExp.status === "In Progress" || selectedExp.status === "Unpublished")} isUnlocked={isCollabUnlocked || isAdmin} onUnlockClick={() => setShowCollabModal(true)}>
               <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex-1 min-w-[260px]">
@@ -923,6 +968,8 @@ export default function App() {
                 )}
               </div>
 
+              </ContentCover>
+
               {/* CSV Results */}
               <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -963,6 +1010,7 @@ export default function App() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {allVisualizations.map((vis) => (
+                <ContentCover key={vis.id} isCovered={Boolean(vis.unpublished || vis.isPlaceholder)} isUnlocked={isCollabUnlocked || isAdmin} onUnlockClick={() => setShowCollabModal(true)}>
                 <article
                   key={vis.id}
                   className="bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col"
@@ -1039,6 +1087,7 @@ export default function App() {
                     </div>
                   </div>
                 </article>
+                </ContentCover>
               ))}
             </div>
           </div>

@@ -336,6 +336,31 @@
       "title": "Machine-Readable File Headers & Auto-Syncing Portal",
       "badge": "Documentation",
       "body": "Every .py and .java file in the repository carries a standardized header (FILE, PURPOSE, INTERNAL DEPENDENCIES, REFERENCED BY, ENTRY POINT). On every push to main, web/sync_repo_data.py parses these headers, bundles live source code, and updates this portal automatically via GitHub Actions."
+    },
+    {
+      "badge": "Numerical Precision",
+      "title": "64-Bit Safe Integer Scaling & Automatic BigInteger Fallback",
+      "body": "In the May 2025 ICML publication snapshot, scaling distances by $\\alpha_{\\text{scale}} = \\frac{4 \\max C}{(\\delta/2)^p} \\cdot n$ overflowed 32-bit signed integers whenever $p \\ge 4$ on raw Euclidean costs. We re-engineered the Gabow\u2013Tarjan scaling core to use 64-bit `long` arithmetic by default (`GTTransport.java`) and added an automatic overflow pre-check that seamlessly promotes high-$p$ or ultra-tight-$\\delta$ instances to arbitrary-precision `GTTransportBigInt.java` without user intervention."
+    },
+    {
+      "badge": "Algorithmic Speedup",
+      "title": "Lossless Geometric Threshold Pruning",
+      "body": "Standard $(p, k)$-RPW solvers materialize and scan all $O(n^2)$ bipartite pairs even when most pairs exceed the outlier penalty threshold $k\\varepsilon$. `RPW_Pruned` exploits metric triangle-inequality bounds to discard edges with $d(a_i, b_j) > (k\\varepsilon)^{1/p}$ before running Gabow\u2013Tarjan scaling, reducing active edges by $>85\\%$ on clustered geometries while preserving exact $\\delta$-optimality."
+    },
+    {
+      "badge": "Experimental Fairness",
+      "title": "Apples-to-Apples External Baseline Controls",
+      "body": "When benchmarking against external solvers (`Lambda-ROBOT` via `ot.emd2` and `Sinkhorn UOT` via `ot.unbalanced.sinkhorn_unbalanced`), three controls prevent hidden timing distortions: (1) single-threaded BLAS parity (`OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`) matching the single-threaded Java engine; (2) pre-allocated C-contiguous `float64` cost matrices materialized outside solver timers so POT incurs zero hidden layout copies; and (3) direct log-domain stabilization (`sinkhorn_stabilized`) for $p > 4$ so Sinkhorn does not pay a wasted standard-scaling overflow pass."
+    },
+    {
+      "badge": "Reproducibility & Intentional Failures",
+      "title": "Subprocess-Isolated Historical Snapshot & Expected OOM Regimes",
+      "body": "To compare honestly against the original ICML 2025 code without polluting the active JVM classpath, `RPW_ICML_PubRepo` executes in an isolated subprocess pinned to commit `v1.0-icml2025-pub` with cooperative daemon timeouts. We intentionally retain regimes where legacy baselines fail\u2014such as 32-bit overflow at $p \\ge 4$ for the publication snapshot, $>12\\text{ GB}$ JVM heap exhaustion for `RPW_LMR` at $p=4, n=2000$, and isotropic distance concentration at $d=512$\u2014to map exact theoretical phase boundaries rather than cherry-picking easy grids."
+    },
+    {
+      "badge": "Systems & Architecture",
+      "title": "Bidirectional Dependency Graph, Smoke Regression & Deterministic Plotting",
+      "body": "Every module across `src/`, `experiments/`, and `tests/` maintains machine-parsed `INTERNAL DEPENDENCIES` and `REFERENCED BY` headers synced automatically to this portal (`web/sync_repo_data.py`). A single-command smoke suite (`tests/test_experiments_smoke.py`) clamps every experiment and plotting script to verify zero unexpected status codes in under a minute, while `experiments/plot_all.py` overwrites deterministic figure filenames so re-runs update portal visuals cleanly without duplicate assets."
     }
   ]
 }
