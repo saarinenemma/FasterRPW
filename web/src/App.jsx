@@ -152,7 +152,7 @@ export default function App() {
 
   // Coauthor spoiler-cover state (passcode: Dijkstra)
   const [isCollabUnlocked, setIsCollabUnlocked] = useState(
-    () => localStorage.getItem(COLLAB_STORAGE_KEY) === 'true'
+    () => sessionStorage.getItem(COLLAB_STORAGE_KEY) === 'true'
   );
   const [showCollabModal, setShowCollabModal] = useState(false);
   const [collabInput, setCollabInput] = useState('');
@@ -161,7 +161,7 @@ export default function App() {
   const handleCollabUnlock = (e) => {
     e.preventDefault();
     if (collabInput.trim() === COLLAB_PASSCODE) {
-      localStorage.setItem(COLLAB_STORAGE_KEY, 'true');
+      sessionStorage.setItem(COLLAB_STORAGE_KEY, 'true');
       setIsCollabUnlocked(true);
       setShowCollabModal(false);
       setCollabInput('');
