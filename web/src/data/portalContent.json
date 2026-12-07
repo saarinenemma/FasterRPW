@@ -5,7 +5,7 @@
       "name": "RPW-Pruned (Exact Pruned / k-NN Solver)",
       "status": "Implemented",
       "category": "Core Contribution",
-      "summary": "Exact and near-exact p-RPW solver built atop our ICML 2025 framework that prunes the dense O(n^2) bipartite cost matrix using threshold-bounded radius/k-NN filtering before invoking the Gabow-Tarjan / push-relabel core.",
+      "summary": "Exact and near-exact p-RPW solver built atop our ICML 2025 framework that prunes the dense O(n^2) bipartite cost matrix using threshold-bounded radius during the search phase before invoking the Gabow-Tarjan / push-relabel core.",
       "bio": "Developed as our primary algorithmic advance beyond the ICML 2025 solvers. Because RPW caps transport cost at the penalty threshold, pairwise edges exceeding the active cost radius can never participate in an optimal matching and are pruned prior to graph construction.",
       "pseudocode": "Input: Point clouds X, Y; weights a, b; order p; penalty k\n1. Compute active cost threshold T = (2 * k)^p  (or active radius r_max)\n2. Build sparse bipartite graph G = (X U Y, E) keeping only edges with d(x_i, y_j)^p <= T\n3. Attach dummy / unmatchable sink edges with cost proportional to penalty k\n4. Solve exact min-cost flow on sparse G (with BigInteger scaling if p is large)\n5. Return p-th root of optimal objective value",
       "codeFiles": [
