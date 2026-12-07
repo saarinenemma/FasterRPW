@@ -1,0 +1,1 @@
+suite,dataset,n,p,delta,eta_true,k,trial,method,status,w_hat,alpha_matched,unmatched_frac,outlier_precision,outlier_recall,outlier_f1,wall_s,pruned_pct,guesses,bigint_guesses,gt_iters,py_rss_mb
