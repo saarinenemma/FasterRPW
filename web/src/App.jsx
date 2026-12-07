@@ -113,6 +113,25 @@ function EditableText({
   );
 }
 
+function UnpublishedToggle({ isAdmin, isUnpublished, onToggle }) {
+  if (!isAdmin) return null;
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title="Toggle whether this card is gated behind the Coauthor Passcode (Dijkstra)"
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition cursor-pointer ${
+        isUnpublished
+          ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200'
+          : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+      }`}
+    >
+      {isUnpublished ? <Lock className="w-3 h-3 text-amber-700" /> : <Unlock className="w-3 h-3 text-slate-500" />}
+      {isUnpublished ? 'Covered (Unpublished)' : 'Public (No Cover)'}
+    </button>
+  );
+}
+
 export default function App() {
   const [content, setContent] = useState(initialContent);
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
@@ -646,7 +665,20 @@ export default function App() {
                       />
                     </div>
                   </div>
-                  <StatusBadge status={selectedAlgo.status} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <UnpublishedToggle
+                      isAdmin={isAdmin}
+                      isUnpublished={Boolean(selectedAlgo.unpublished || selectedAlgo.status === 'In Progress' || selectedAlgo.status === 'Unpublished')}
+                      onToggle={() =>
+                        updateAlgorithm(
+                          selectedAlgo.id,
+                          'unpublished',
+                          !(selectedAlgo.unpublished || selectedAlgo.status === 'In Progress' || selectedAlgo.status === 'Unpublished')
+                        )
+                      }
+                    />
+                    <StatusBadge status={selectedAlgo.status} />
+                  </div>
                 </div>
 
                 {selectedAlgo.scalingProfile && (
@@ -886,7 +918,20 @@ export default function App() {
                       {selectedExp.file}
                     </p>
                   </div>
-                  <StatusBadge status={selectedExp.status} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <UnpublishedToggle
+                      isAdmin={isAdmin}
+                      isUnpublished={Boolean(selectedExp.unpublished || selectedExp.status === 'In Progress' || selectedExp.status === 'Unpublished')}
+                      onToggle={() =>
+                        updateExperiment(
+                          selectedExp.id,
+                          'unpublished',
+                          !(selectedExp.unpublished || selectedExp.status === 'In Progress' || selectedExp.status === 'Unpublished')
+                        )
+                      }
+                    />
+                    <StatusBadge status={selectedExp.status} />
+                  </div>
                 </div>
 
                 <div>
@@ -1036,15 +1081,28 @@ export default function App() {
                             inputClassName="font-bold text-sm"
                           />
                         </h3>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-xs font-medium border shrink-0 ${
-                            vis.isPlaceholder
-                              ? 'bg-amber-50 text-amber-800 border-amber-200'
-                              : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                          }`}
-                        >
-                          {vis.tag}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <UnpublishedToggle
+                            isAdmin={isAdmin}
+                            isUnpublished={Boolean(vis.unpublished || vis.isPlaceholder)}
+                            onToggle={() =>
+                              updateVisualization(
+                                vis,
+                                'unpublished',
+                                !(vis.unpublished || vis.isPlaceholder)
+                              )
+                            }
+                          />
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-medium border shrink-0 ${
+                              vis.isPlaceholder
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            }`}
+                          >
+                            {vis.tag}
+                          </span>
+                        </div>
                       </div>
                       <div className="text-sm font-medium text-slate-800">
                         <EditableText
