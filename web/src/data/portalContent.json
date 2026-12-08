@@ -29,7 +29,8 @@
         "nScaling": "Sparse $O((p/\\delta^3)(m_p + n\\log n))$ time and $O(m_p + n)$ memory ($m_p \\ll n^2$), scaling cleanly to $n = 10{,}000+$ within standard JVM heap limits.",
         "metricSpaces": "Any metric space $(X, d)$ (Euclidean $\\mathbb{R}^d$, geodesic/graph metrics, manifold embeddings). Recommended default solver for general $(p,k)$-RPW."
       },
-      "unpublished": true
+      "unpublished": false,
+      "visibility": "pre-published"
     },
     {
       "id": "rpw-bin",
@@ -37,7 +38,7 @@
       "status": "Planned",
       "category": "Upcoming Optimization",
       "summary": "Conjectured logarithmic-grid extension of RPW-Pruned that replaces the linear O(1/delta) uniform candidate sweep g_i = i * delta / 4 with a bisection search over [0, 1], reducing the outer guess factor from O(1/delta) to O(log(1/delta)) while preserving lossless threshold edge pruning.",
-      "bio": "In RPW-Fixed and RPW-Pruned, outer runtime scales with the O(1/delta) uniform grid sweep over candidate optimal distances g_i = i * delta / 4 (yielding O(p * n^2 / delta^3) in the dense setting). RPW-Bin exploits monotonicity of the RPW equilibrium condition\u2014comparing projected transport cost at phase termination against the penalty line k(1 - alpha)\u2014to bisect the search interval [lo, hi] down to width <= delta/4 in O(log(1/delta)) iterations. Lowering the current upper bound hi monotonically tightens the threshold T(hi) = w_min^(-1) * (hi / k)^p, progressively sparsifying the active bipartite graph on deeper bisection steps.",
+      "bio": "In RPW-Fixed and RPW-Pruned, outer runtime scales with the O(1/delta) uniform grid sweep over candidate optimal distances g_i = i * delta / 4 (yielding O(p * n^2 / delta^3) in the dense setting). RPW-Bin exploits monotonicity of the RPW equilibrium condition—comparing projected transport cost at phase termination against the penalty line k(1 - alpha)—to bisect the search interval [lo, hi] down to width <= delta/4 in O(log(1/delta)) iterations. Lowering the current upper bound hi monotonically tightens the threshold T(hi) = w_min^(-1) * (hi / k)^p, progressively sparsifying the active bipartite graph on deeper bisection steps.",
       "pseudocode": "Input: Point sets A, B (|A|+|B|=n); masses mu, nu (w_min = min mass); metric d (diam <= 1); p >= 1; k > 0; tolerance delta > 0\n1. Initialize bracket [lo, hi] = [0, 1], best upper bound w_hat = 1.0\n2. While (hi - lo) > delta / 4:\n   a. Set midpoint guess g = (lo + hi) / 2\n   b. Prune infeasible edges: keep only (a_i, b_j) with d(a_i, b_j)^p <= w_min^(-1) * (hi / k)^p\n   c. Quantize surviving edges with s_1 = 2pn / delta, s_2 = (k * g)^p * delta / (2p)\n   d. Run up to j* = ceil(8p / delta^2) Gabow-Tarjan phases on sparse graph\n   e. Evaluate branching oracle (tube-trapping test against +-delta/2 uncertainty tube):\n      - If guess g certifies feasibility / overshoots w*: update hi = g, w_hat = min(w_hat, m_hat_g)\n      - Else (insufficient mass transported within scaled cost budget): update lo = g\n3. Return w_hat (target guarantee: |w_hat - Pi_{p,k}(mu, nu)| <= delta)",
       "codeFiles": [],
       "proofTitle": "Conjectured Tube-Trapping Bisection & Logarithmic Guess Complexity",
@@ -47,7 +48,7 @@
       "scalingProfile": {
         "pScaling": "Retains linear $O(p)$ phase cap ($j^* = \\lceil 8p/\\delta^2 \\rceil$) and shrinking radius pruning $r_p = n^{1/p}(\\text{hi}/k)$ that keeps scaled edge weights inside native 64-bit registers (`Remark C.3`).",
         "dScaling": "Matches `RPW-Pruned` in low-to-moderate ambient dimension ($d \\le 10$) and low intrinsic-dimension manifolds, with progressively tighter threshold pruning as `hi` narrows.",
-        "nScaling": "Target $O\\!\\left(\\frac{p \\log(1/\\delta)}{\\delta^2}(m_p + n\\log n)\\right)$\u2014shaving a full $O(1/\\delta)$ factor off `RPW-Pruned` for small $\\delta$ while preserving $O(m_p + n)$ sparse memory.",
+        "nScaling": "Target $O\\!\\left(\\frac{p \\log(1/\\delta)}{\\delta^2}(m_p + n\\log n)\\right)$—shaving a full $O(1/\\delta)$ factor off `RPW-Pruned` for small $\\delta$ while preserving $O(m_p + n)$ sparse memory.",
         "metricSpaces": "Any metric space $(X, d)$ (Euclidean $\\mathbb{R}^d$, geodesic/graph metrics, manifold embeddings). [PLACEHOLDER: Verify empirical speedup over `RPW-Pruned` for tight tolerances $\\delta \\le 0.02$.]"
       },
       "unpublished": true
@@ -57,7 +58,7 @@
       "name": "RPW-Fixed (ICML 2025 O(n^2 / delta^3) Additive Solver)",
       "status": "Implemented",
       "category": "ICML 2025 Additive Approximation",
-      "summary": "Our published ICML 2025 deterministic delta-additive approximation algorithm (Theorem 1.2 & Section 4.2) for (p, k)-RPW in O(n^2 / delta^3) time (for fixed p, k)\u2014breaking the Omega(n^2 / delta^p) barrier of standard W_p\u2014hardened with 64-bit long arithmetic and automatic BigInteger overflow fallback.",
+      "summary": "Our published ICML 2025 deterministic delta-additive approximation algorithm (Theorem 1.2 & Section 4.2) for (p, k)-RPW in O(n^2 / delta^3) time (for fixed p, k)—breaking the Omega(n^2 / delta^p) barrier of standard W_p—hardened with 64-bit long arithmetic and automatic BigInteger overflow fallback.",
       "bio": "Introduced in Lahn, Raghvendra, Saarinen, & Shirzadian (ICML 2025) to prove that statistical outlier resistance and p-independent runtime are two sides of the same coin: standard W_p solvers scale as Omega(n^2 / delta^p) because they must resolve delta^p tail-mass fractions across outlier edges (Theorem 2.1), whereas (p, k)-RPW terminates once marginal transport cost exceeds penalty k. Hardened in this repository with 64-bit long scaling and automatic BigInteger promotion when p is large or delta is very small.",
       "pseudocode": "Input: Distributions mu, nu on A, B (|A|+|B|=n); metric d (diam <= 1); p >= 1; delta > 0; k > 0\n1. Form uniform candidate grid g_i = i * delta / 4 for i = 1, ..., ceil(4 / delta)\n2. For each guess g (with s_1 = 2pn / delta and s_2 = (k * g)^p * delta / (2p)):\n   a. Lift integer supplies/demands: mu_hat(a) = ceil(s_1 * mu(a)), nu_hat(b) = floor(s_1 * nu(b))\n   b. Lift integer edge costs: d_hat(a, b) = ceil(d(a, b)^p / s_2) (promoting to BigInteger if > 2^62)\n   c. Run up to j* = ceil(8p / delta^2) phases of Gabow-Tarjan (GT) algorithm\n   d. Stop at first phase j where (w_hat_j * s_2 / s_1)^(1/p) >= k * (1 - alpha_j / s_1)\n   e. Intersect phase segment with y = k^p * (1 - x / s_1)^p in O(1) time to find alpha*\n   f. Project sigma_hat^{alpha*} back to original space, trimming rounding excess mass\n3. Return minimum upper-bound estimate m_hat_g across all guesses g_i",
       "codeFiles": [
@@ -65,7 +66,7 @@
       ],
       "proofTitle": "Theorem 1.2 / 2.2: p-Independent O(n^2 / delta^3) Additive Guarantee",
       "proofTex": "\\left| \\widehat{w} - \\Pi_{p,k}(\\mu, \\nu) \\right| \\le \\delta, \\qquad T(n, \\delta, p) = O\\!\\left(\\frac{p \\cdot n^2}{\\delta^3}\\right) = O\\!\\left(\\frac{n^2}{\\delta^3}\\right) \\;\\text{(fixed } p, k\\text{)}",
-      "proofNotes": "For the bracketed guess g* in [w*, w* + delta/4), j* = ceil(8p / delta^2) GT phases suffice to transport at least s_1(1 - w* - delta) scaled mass at cost <= w* + delta (Lemmas B.1\u2013B.6). Across O(1/delta) guesses and O(n^2) per GT phase, runtime is O(p * n^2 / delta^3), dismantling the conditional Hopcroft-Karp hardness barrier Omega(n^2 / delta^p) proved for standard W_p in Theorem 2.1.",
+      "proofNotes": "For the bracketed guess g* in [w*, w* + delta/4), j* = ceil(8p / delta^2) GT phases suffice to transport at least s_1(1 - w* - delta) scaled mass at cost <= w* + delta (Lemmas B.1–B.6). Across O(1/delta) guesses and O(n^2) per GT phase, runtime is O(p * n^2 / delta^3), dismantling the conditional Hopcroft-Karp hardness barrier Omega(n^2 / delta^p) proved for standard W_p in Theorem 2.1.",
       "relatedExperiments": [
         "exp-icml-repro",
         "exp-p-scaling",
@@ -74,7 +75,7 @@
         "exp-external-baselines"
       ],
       "scalingProfile": {
-        "pScaling": "Exact worst-case operation count $O(p \\cdot n^2 / \\delta^3)$ (`Appendix A`)\u2014linear in $p$ rather than exponential $\\Omega(\\delta^{-p})$\u2014with automatic `BigInteger` fallback when $s_2 = (kg)^p\\delta/(2p)$ underflows 64-bit longs.",
+        "pScaling": "Exact worst-case operation count $O(p \\cdot n^2 / \\delta^3)$ (`Appendix A`)—linear in $p$ rather than exponential $\\Omega(\\delta^{-p})$—with automatic `BigInteger` fallback when $s_2 = (kg)^p\\delta/(2p)$ underflows 64-bit longs.",
         "dScaling": "Worst-case complexity is independent of $d$, though empirical phase counts and Dijkstra reduced-cost ties increase in isotropic high-$d$ due to pairwise distance concentration.",
         "nScaling": "Dense $O(n^2)$ edge materialization and $O((p/\\delta^3) n^2)$ runtime; reliable dense baseline up to $n \\approx 5{,}000$.",
         "metricSpaces": "Arbitrary non-negative cost matrices $C \\in \\mathbb{R}_{\\ge 0}^{n \\times n}$ (triangle inequality not required)."
@@ -86,7 +87,7 @@
       "status": "Implemented",
       "category": "ICML 2025 Reference Snapshot",
       "summary": "Unmodified May 29, 2025 proof-of-concept snapshot from our ICML 2025 release (v1.0-icml2025-pub). Preserved in an isolated subprocess to provide exact historical reproducibility against Appendix C of the published paper.",
-      "bio": "Preserves the exact Java proof-of-concept release evaluated in Appendix C of Lahn et al. (ICML 2025). While it implements the same Section 4.2 O(n^2 / delta^3) algorithm as RPW-Fixed, executing it in an isolated subprocess documents the numerical and memory bottlenecks of the initial prototype:\n\u2022 Fixed-Width Integer Quantization Overflow: Quantizes scaled costs in fixed-width integers without BigInteger fallback, overflowing once p >= 4 on raw Euclidean distances.\n\u2022 Unpruned Dense O(n^2) Graph Construction Per Guess: Rebuilds and scans the full n x n bipartite graph from scratch on every candidate guess g_i = i * delta / 4 without threshold edge pruning.\n\u2022 Dense Back-Projection Overhead: Allocates full n x n transport arrays during projection and mass trimming rather than sparse active-edge lists.",
+      "bio": "Preserves the exact Java proof-of-concept release evaluated in Appendix C of Lahn et al. (ICML 2025). While it implements the same Section 4.2 O(n^2 / delta^3) algorithm as RPW-Fixed, executing it in an isolated subprocess documents the numerical and memory bottlenecks of the initial prototype:\n• Fixed-Width Integer Quantization Overflow: Quantizes scaled costs in fixed-width integers without BigInteger fallback, overflowing once p >= 4 on raw Euclidean distances.\n• Unpruned Dense O(n^2) Graph Construction Per Guess: Rebuilds and scans the full n x n bipartite graph from scratch on every candidate guess g_i = i * delta / 4 without threshold edge pruning.\n• Dense Back-Projection Overhead: Allocates full n x n transport arrays during projection and mass trimming rather than sparse active-edge lists.",
       "pseudocode": "// Isolated subprocess execution of v1.0-icml2025-pub (May 29, 2025 release):\n1. Iterate sequentially over all g_i = i * delta / 4\n2. Construct full dense n x n integer cost matrix in fixed-width integer arithmetic\n3. Run up to j* = ceil(8p / delta^2) Gabow-Tarjan phases per guess\n4. Project dense n x n matrix back to original space and return min_i m_hat_{g_i}",
       "codeFiles": [
         "experiments/_solver_wrappers.py"
@@ -134,12 +135,12 @@
       "id": "srpw-pk",
       "name": "SRPW_{p,k} (Sliced (p, k)-Robust Partial Wasserstein)",
       "status": "In Progress",
-      "category": "Dissertation Track II \u2014 Dimension-Free Metric",
+      "category": "Dissertation Track II — Dimension-Free Metric",
       "summary": "A new outlier-resistant metric on R^d defined by averaging 1D (p, k)-RPW over uniform random projections on the unit hypersphere S^{d-1}, achieving dimension-free linear O(rho) outlier stability and O(delta^{-2} log(1/gamma)) Monte Carlo sample complexity.",
       "bio": "Classical Sliced p-Wasserstein (SW_p) runs in O(L n log n) time via 1D sorting, but inherits standard W_p's catastrophic O(rho^{1/p}) sensitivity to outliers because every 1D projection must still match 100% of mass. By integrating 1D Pi_{p,k} over S^{d-1}, SRPW_{p,k} preserves all metric axioms on finitely supported measures in R^d (Theorem 3.3), achieves linear O(rho) outlier robustness independent of ambient dimension d (Theorem 3.4), and pairs directly with our near-linear 1D RPW solver.",
       "pseudocode": "Input: Distributions mu, nu in P_fin(R^d) (diam <= 1); order p >= 1; penalty k > 0; slice count L\n1. Sample L i.i.d. unit directions theta_1, ..., theta_L uniformly from S^{d-1}\n2. For l = 1 to L:\n   a. Project supports onto 1D line: R_{theta_l} mu = (<theta_l, .>)_# mu, R_{theta_l} nu = (<theta_l, .>)_# nu\n   b. Compute 1D (p, k)-RPW distance z_l = Pi_{p,k}(R_{theta_l} mu, R_{theta_l} nu)\n3. Return Monte Carlo estimate SRPW_{p,k,L}(mu, nu) = (1 / L) * sum_{l=1}^L z_l",
       "codeFiles": [],
-      "proofTitle": "Metricity, Linear Outlier Stability & Hoeffding Concentration (Theorems 3.3\u20133.4)",
+      "proofTitle": "Metricity, Linear Outlier Stability & Hoeffding Concentration (Theorems 3.3–3.4)",
       "proofTex": "\\text{SRPW}_{p,k}(\\mu, \\nu) = \\int_{\\mathbb{S}^{d-1}} \\Pi_{p,k}(\\mathcal{R}_\\theta\\mu, \\mathcal{R}_\\theta\\nu)\\,d\\sigma_{\\mathbb{S}}(\\theta), \\qquad L \\ge \\frac{1}{2\\delta^2}\\ln\\!\\left(\\frac{2}{\\gamma}\\right)",
       "proofNotes": "Berge's Maximum Theorem establishes (1/k)-Lipschitz continuity on S^{d-1} (Lemma 3.2), and injectivity of R_{theta_0} outside a finite union of (d-2)-dimensional great subspheres proves Identity of Indiscernibles (Theorem 3.3). [PLACEHOLDER: Link prototype implementation and Section 5.2 empirical validation curves once run.]",
       "relatedExperiments": [],
@@ -155,9 +156,9 @@
       "id": "1d-exact-rpw",
       "name": "Near-Linear 1D (p, k)-RPW Solver (Karamata Interval Decomposition)",
       "status": "In Progress",
-      "category": "Dissertation Track II \u2014 1D Specialization",
+      "category": "Dissertation Track II — 1D Specialization",
       "summary": "Subquadratic / near-linear 1D (p, k)-RPW solver exploiting Karamata convex shortcutting and interior-disjoint opposite-parity free intervals to eliminate O(n^2) bipartite graph scans on sorted 1D point sets.",
-      "bio": "While full 1D W_p is solved greedily by sorting in O(n log n) time, 1D partial transport and (p, k)-RPW must decide which outlier points to leave unmatched. Theorem 4.3 proves that for sorted 1D points with convex power costs |a - b|^p (p >= 2), minimum-cost augmenting paths never reverse direction, traverse every matched pair inside an interval contiguously, and decompose into pairwise interior-disjoint candidate intervals between adjacent free vertices of opposite parity\u2014requiring O(1) doubly-linked-list and min-heap updates per augmentation.\n\nComparison vs. Angrick et al. (NeurIPS 2026, arXiv:2608.18875 \u2014 'Computing All Optimal Partial p-Wasserstein Matchings on the Line'):\n\u2022 Strict Algebraic & Structural Limitations of Angrick et al.: Their O(p n log^2 n) algorithm relies on expanding (b_{j+d} - r_j)^p via the Binomial Theorem and computing FFT convolutions on balanced-interval range trees. Consequently, it is restricted to: (1) positive integer exponents p in N only (breaking down for fractional p >= 1, large p word-RAM blowup, and p = inf where they prove an Omega(n^{1.96}) conditional lower bound); (2) 1D Euclidean ground metric |b - r|^p only (cannot generalize to arbitrary metric spaces, tree/graph metrics, or non-polynomial convex costs); (3) strictly uniform unit weights / unweighted cardinality matching |B| = |R| = n (the fixed index-shift offset d = k - j inside balanced intervals collapses under non-uniform masses mu(a) != nu(b)); and (4) full profile computation across all k = 1..n without early equilibrium cutoff.\n\u2022 Why Combinatorial Scaling Remains Essential: Our combinatorial scaling framework handles arbitrary weighted distributions, non-integer orders p >= 1, and general metric spaces, while providing the (p, k)-RPW equilibrium wrapper that turns partial transport into a true metric.",
+      "bio": "While full 1D W_p is solved greedily by sorting in O(n log n) time, 1D partial transport and (p, k)-RPW must decide which outlier points to leave unmatched. Theorem 4.3 proves that for sorted 1D points with convex power costs |a - b|^p (p >= 2), minimum-cost augmenting paths never reverse direction, traverse every matched pair inside an interval contiguously, and decompose into pairwise interior-disjoint candidate intervals between adjacent free vertices of opposite parity—requiring O(1) doubly-linked-list and min-heap updates per augmentation.\n\nComparison vs. Angrick et al. (NeurIPS 2026, arXiv:2608.18875 — 'Computing All Optimal Partial p-Wasserstein Matchings on the Line'):\n• Strict Algebraic & Structural Limitations of Angrick et al.: Their O(p n log^2 n) algorithm relies on expanding (b_{j+d} - r_j)^p via the Binomial Theorem and computing FFT convolutions on balanced-interval range trees. Consequently, it is restricted to: (1) positive integer exponents p in N only (breaking down for fractional p >= 1, large p word-RAM blowup, and p = inf where they prove an Omega(n^{1.96}) conditional lower bound); (2) 1D Euclidean ground metric |b - r|^p only (cannot generalize to arbitrary metric spaces, tree/graph metrics, or non-polynomial convex costs); (3) strictly uniform unit weights / unweighted cardinality matching |B| = |R| = n (the fixed index-shift offset d = k - j inside balanced intervals collapses under non-uniform masses mu(a) != nu(b)); and (4) full profile computation across all k = 1..n without early equilibrium cutoff.\n• Why Combinatorial Scaling Remains Essential: Our combinatorial scaling framework handles arbitrary weighted distributions, non-integer orders p >= 1, and general metric spaces, while providing the (p, k)-RPW equilibrium wrapper that turns partial transport into a true metric.",
       "pseudocode": "Input: Sorted 1D point sets A, B in R (|A|=|B|=n); p >= 2; k > 0; precision delta > 0\n1. Maintain free vertices A_free U B_free in a doubly linked list sorted along R\n2. Store candidate intervals [u_r, v_r] between adjacent free vertices of opposite parity in a min-heap\n3. Repeatedly extract minimum net-cost augmenting interval [u_r, v_r] in O(log n) time:\n   a. Augment along contiguous matched vertices in [u_r, v_r] (preserving non-crossing order)\n   b. Remove u_r, v_r from free list (destroying <= 3 intervals, inserting <= 1 merged interval)\n4. Track incremental cost curve vs. k(1 - alpha) crossover across candidate guesses g in G",
       "codeFiles": [],
       "proofTitle": "1D Karamata Shortcutting & Disjoint Interval Decomposition (Theorem 4.3)",
@@ -176,14 +177,14 @@
       "id": "vp-tree-pruning",
       "name": "Low-d Geometric DBCP & Metric Indexing (2-Feasible Discretization)",
       "status": "Planned",
-      "category": "Dissertation Chapter 3 \u2014 Subquadratic Low-d",
+      "category": "Dissertation Chapter 3 — Subquadratic Low-d",
       "summary": "Subquadratic RPW in low-dimensional spaces combining our proved 2-Feasible Discretization Lemma (Theorem 4.2) with dynamic bichromatic closest-pair / metric-tree indexing.",
       "bio": "In fixed low-dimensional Euclidean spaces R^d (d in {2, 3}), Theorem 4.2 proves that relaxing Gabow-Tarjan dual feasibility from 1-feasible to 2-feasible (and halving s_2 to s_2' = g^p delta / (4p)) completely absorbs integer ceiling discretization d_hat(a, b) = ceil(d(a, b)^p / s_2), allowing continuous Dynamic Bichromatic Closest Pair (DBCP) queries over d(a, b)^p - s_2 y(a) - s_2 y(b) to bypass O(n^2) edge enumeration. In parallel, metric-tree indexing (VP-Trees) exploits RPW's triangle inequality for sub-linear dataset retrieval.",
       "pseudocode": "Input: Point sets A, B in R^d (fixed low d); p >= 1; k > 0; precision delta > 0\n1. Set refined cost step s_2' = (k * g)^p * delta / (4p) under 2-feasible Gabow-Tarjan scaling\n2. Maintain active supply/demand sets in continuous weighted DBCP structure over d(a,b)^p - s_2' y(a) - s_2' y(b)\n3. Query minimum continuous reduced-cost pair (a*, b*) in sublinear time instead of scanning O(n^2) edges\n4. Update dual potentials and sparse O(n) backward matching edges until crossover",
       "codeFiles": [],
       "proofTitle": "2-Feasible Discretization Lemma (Theorem 4.2)",
       "proofTex": "c_{\\text{cont}}(a^*, b^*) \\ge -2s_2 \\implies y(a) + y(b) \\le \\hat{d}(a, b) + 2; \\qquad s_2' = \\frac{g^p \\delta}{4p}",
-      "proofNotes": "Theorem 4.2 is proved in full. [PLACEHOLDER: Complete Proposition 3.3 amortized lazy-update accounting (O3.1\u2013O3.3) for dynamic semi-algebraic range searching and add VP-Tree retrieval benchmark results.]",
+      "proofNotes": "Theorem 4.2 is proved in full. [PLACEHOLDER: Complete Proposition 3.3 amortized lazy-update accounting (O3.1–O3.3) for dynamic semi-algebraic range searching and add VP-Tree retrieval benchmark results.]",
       "relatedExperiments": [],
       "unpublished": true
     }
@@ -195,8 +196,8 @@
       "status": "Completed",
       "file": "experiments/benchmark_icml_repro.py",
       "csvMatch": "benchmark_icml_repro",
-      "design": "Anchors Chapter 2 / Section 5.1 of the research agenda by reproducing Appendix C of Lahn et al. (ICML 2025)\u2014evaluating separated two-half unit-square transport ([0, 0.5] x [0, 1] vs. [0.5, 1.0] x [0, 1]) across DependenceOnP (n in {1000, 2000, 5000}, p in {2, 3, 4}, delta = 0.10) and DependenceOnDelta (n = 1000, p = 3, delta in {0.10, 0.08, 0.06, 0.04})\u2014paired with an exact HiGHS LP OracleCheck comparing RPW-Pruned, RPW-Fixed, RPW-ICML-Pub, RPW-LMR, and fixed-alpha Partial Wasserstein.",
-      "analysis": "Empirically confirms Theorem 2.2 and Figures 2\u20133 of our ICML 2025 paper: while ICML 2024 RPW-LMR exhibits exponential runtime escalation as p grows or delta shrinks, RPW-Fixed scales nearly flatly in p, and RPW-Pruned matches the exact LP oracle within tolerance while eliminating dense O(n^2) graph overhead.",
+      "design": "Anchors Chapter 2 / Section 5.1 of the research agenda by reproducing Appendix C of Lahn et al. (ICML 2025)—evaluating separated two-half unit-square transport ([0, 0.5] x [0, 1] vs. [0.5, 1.0] x [0, 1]) across DependenceOnP (n in {1000, 2000, 5000}, p in {2, 3, 4}, delta = 0.10) and DependenceOnDelta (n = 1000, p = 3, delta in {0.10, 0.08, 0.06, 0.04})—paired with an exact HiGHS LP OracleCheck comparing RPW-Pruned, RPW-Fixed, RPW-ICML-Pub, RPW-LMR, and fixed-alpha Partial Wasserstein.",
+      "analysis": "Empirically confirms Theorem 2.2 and Figures 2–3 of our ICML 2025 paper: while ICML 2024 RPW-LMR exhibits exponential runtime escalation as p grows or delta shrinks, RPW-Fixed scales nearly flatly in p, and RPW-Pruned matches the exact LP oracle within tolerance while eliminating dense O(n^2) graph overhead.",
       "proofTitle": "Oracle & Additive Error Verification (Theorem 2.2)",
       "proofTex": "\\left| \\widehat{w}_{\\text{RPW}} - \\Pi_{p,k}(\\mu, \\nu) \\right| \\le \\delta, \\qquad T_{\\text{ICML}}(n, \\delta, p) = O\\!\\left(\\frac{p \\cdot n^2}{\\delta^3}\\right)",
       "relatedAlgorithms": [
@@ -229,7 +230,7 @@
       "status": "Completed",
       "file": "experiments/exp_dimension_scaling.py",
       "csvMatch": "exp_dimension_scaling",
-      "design": "Empirically validates the high-dimensional frontier diagnosis of Dissertation Chapter 5 (Section 5.1.2) across three regimes\u2014SuiteD1_AmbientConcentration, SuiteD2_IntrinsicVsAmbient, and SuiteD3_NoiseRobustness\u2014sweeping ambient dimension d from 2 to 512 while tracking active edge ratios, GT phase counts, and runtime.",
+      "design": "Empirically validates the high-dimensional frontier diagnosis of Dissertation Chapter 5 (Section 5.1.2) across three regimes—SuiteD1_AmbientConcentration, SuiteD2_IntrinsicVsAmbient, and SuiteD3_NoiseRobustness—sweeping ambient dimension d from 2 to 512 while tracking active edge ratios, GT phase counts, and runtime.",
       "analysis": "Maps the exact geometric Pareto frontier: when data lies on a low-intrinsic-dimension manifold embedded in R^{512}, RPW-Pruned retains high edge-pruning rates and strong outlier separation; in isotropic unstructured high-d, pairwise distances concentrate within an O(1/sqrt(d)) annulus, delaying early crossover termination and motivating our Track II Sliced RPW (SRPW_{p,k}) metric.",
       "proofTitle": "Isotropic Euclidean Distance Concentration (Chapter 5)",
       "proofTex": "\\frac{\\operatorname{Var}(\\|X - Y\\|_2)}{\\mathbb{E}[\\|X - Y\\|_2]^2} = O\\!\\left(\\frac{1}{d}\\right), \\qquad \\frac{\\|a - b\\|_2}{\\sqrt{d}} \\xrightarrow{p} \\frac{1}{\\sqrt{6}} \\;\\text{on } [0,1]^d",
@@ -323,7 +324,7 @@
       "title": "MNIST Digit Morphing (Animated)",
       "tag": "Animated GIF",
       "takeaway": "Shows smooth partial mass transport between two MNIST digits under (p, k)-RPW, where unmatched strokes fade cleanly instead of stretching across the canvas.",
-      "explanation": "Unlike standard Optimal Transport\u2014which forces 100% of mass to travel regardless of distance\u2014(p, k)-RPW allows local strokes with transport cost exceeding k * epsilon to remain unmatched. This animation interpolates along the exact partial transport plan.",
+      "explanation": "Unlike standard Optimal Transport—which forces 100% of mass to travel regardless of distance—(p, k)-RPW allows local strokes with transport cost exceeding k * epsilon to remain unmatched. This animation interpolates along the exact partial transport plan.",
       "relatedAlgorithms": [
         "rpw-pruned"
       ]
@@ -498,17 +499,17 @@
     {
       "badge": "Numerical Precision",
       "title": "64-Bit Safe Integer Scaling & Automatic BigInteger Fallback",
-      "body": "In Section 4.2 of the ICML 2025 paper, lifted integer edge costs are computed as $\\hat{d}(a, b) = \\lceil d(a, b)^p / s_2 \\rceil$ where $s_2 = (kg)^p \\delta / (2p)$. In the May 29, 2025 publication snapshot (`RPW-ICML-Pub`), fixed-width integer quantization overflowed whenever $p \\ge 4$ on raw Euclidean costs. We re-engineered the Gabow\u2013Tarjan scaling core in `RPW-Fixed` to use 64-bit `long` arithmetic by default (`GTTransport.java`) and added an automatic overflow pre-check that promotes high-$p$ or ultra-tight-$\\delta$ instances to arbitrary-precision `GTTransportBigInt.java` without user intervention."
+      "body": "In Section 4.2 of the ICML 2025 paper, lifted integer edge costs are computed as $\\hat{d}(a, b) = \\lceil d(a, b)^p / s_2 \\rceil$ where $s_2 = (kg)^p \\delta / (2p)$. In the May 29, 2025 publication snapshot (`RPW-ICML-Pub`), fixed-width integer quantization overflowed whenever $p \\ge 4$ on raw Euclidean costs. We re-engineered the Gabow–Tarjan scaling core in `RPW-Fixed` to use 64-bit `long` arithmetic by default (`GTTransport.java`) and added an automatic overflow pre-check that promotes high-$p$ or ultra-tight-$\\delta$ instances to arbitrary-precision `GTTransportBigInt.java` without user intervention."
     },
     {
       "badge": "Algorithmic Speedup",
       "title": "Lossless Geometric Threshold Pruning & 64-Bit Register Invariance",
-      "body": "Standard $(p, k)$-RPW solvers materialize and scan all $O(n^2)$ bipartite pairs even when most pairs exceed the active outlier penalty bound. Under uniform point masses ($w_{\\min} = 1/n$), `RPW-Pruned` discards all pairs with $d(a_i, b_j)^p > n(g/k)^p$ prior to Gabow\u2013Tarjan scaling (`Lemma C.1`). Beyond sparsifying the graph to $m_p \\ll n^2$ edges, pruning bounds surviving scaled edge weights by $\\lceil C_{ij}/s_2 \\rceil \\le \\lceil 2pn/\\delta \\rceil$ (`Remark C.3`), keeping arithmetic inside native 64-bit registers for all practical $p$."
+      "body": "Standard $(p, k)$-RPW solvers materialize and scan all $O(n^2)$ bipartite pairs even when most pairs exceed the active outlier penalty bound. Under uniform point masses ($w_{\\min} = 1/n$), `RPW-Pruned` discards all pairs with $d(a_i, b_j)^p > n(g/k)^p$ prior to Gabow–Tarjan scaling (`Lemma C.1`). Beyond sparsifying the graph to $m_p \\ll n^2$ edges, pruning bounds surviving scaled edge weights by $\\lceil C_{ij}/s_2 \\rceil \\le \\lceil 2pn/\\delta \\rceil$ (`Remark C.3`), keeping arithmetic inside native 64-bit registers for all practical $p$."
     },
     {
       "badge": "Baseline Integrity",
       "title": "Subprocess-Isolated ICML 2025 Snapshot & Expected Failure Regimes",
-      "body": "To benchmark honestly against our May 29, 2025 ICML publication snapshot (`v1.0-icml2025-pub`) without polluting the active JVM classpath, `RPW-ICML-Pub` runs in an isolated subprocess (`experiments/_solver_wrappers.py`) with cooperative daemon timeouts. We intentionally retain regimes where legacy baselines fail\u2014such as integer quantization overflow at $p \\ge 4$ in `RPW-ICML-Pub`, $>12\\text{ GB}$ JVM heap exhaustion for ICML 2024 `RPW-LMR` at $p=4, n=2000$, and isotropic distance concentration at $d=512$\u2014to map exact theoretical phase boundaries."
+      "body": "To benchmark honestly against our May 29, 2025 ICML publication snapshot (`v1.0-icml2025-pub`) without polluting the active JVM classpath, `RPW-ICML-Pub` runs in an isolated subprocess (`experiments/_solver_wrappers.py`) with cooperative daemon timeouts. We intentionally retain regimes where legacy baselines fail—such as integer quantization overflow at $p \\ge 4$ in `RPW-ICML-Pub`, $>12\\text{ GB}$ JVM heap exhaustion for ICML 2024 `RPW-LMR` at $p=4, n=2000$, and isotropic distance concentration at $d=512$—to map exact theoretical phase boundaries."
     },
     {
       "badge": "Experimental Fairness",
