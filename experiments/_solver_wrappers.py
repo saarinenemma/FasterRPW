@@ -16,8 +16,10 @@ REFERENCED BY (Internal files that import/call/reference this file):
 - experiments/exp_dimension_scaling.py
 - experiments/exp_external_baselines.py
 
+- experiments/exp_bin_scaling.py
+
 ENTRY POINT / MAIN API:
-  get_jvm_used_mb(), _run_icml_variant(), run_fixed_icml(), run_pruned_icml(),
+  get_jvm_used_mb(), _run_icml_variant(), run_fixed_icml(), run_pruned_icml(), run_bin_icml(),
   run_lmr_baseline(), ensure_pub_snapshot(), run_pub_subprocess(),
   verify_run_invariants().
 ================================================================================
@@ -315,6 +317,147 @@ def run_pruned_icml(
         "RPW_Pruned", True, n, X_arr, Y_arr, C_np, delta, p,
         MappingCls, JavaRuntimeCls, RPWMod, k=k, timeout_s=timeout_s
     )
+
+
+def run_bin_icml(
+    n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod,
+    k=1.0, enable_pruning=True, timeout_s=300.0
+):
+    """Instrumented tube-trapping bisection solver (RPW_Bin) for benchmark suites."""
+    jvm_before = get_jvm_used_mb(JavaRuntimeCls)
+    t0 = time.perf_counter()
+
+    k_pow_p = float(k) ** int(p)
+    C_norm = (C_np / k_pow_p) if k != 1.0 else C_np
+    t_m0 = time.perf_counter()
+    C_java = RPWMod._to_java_2d_double(C_norm)
+    marshal_s = time.perf_counter() - t_m0
+
+    delta_in = 0.5 * float(delta)
+    s1 = (2.0 * p * n) / delta_in
+    max_iters = int(math.ceil((8.0 * p) / (delta_in ** 2)))
+    global_max_cost = (
+        float(n) * math.pow((1.0 + delta_in / 4.0) / float(k), p)
+        if enable_pruning
+        else float("inf")
+    )
+
+    low, high, best_upper = 0.0, 1.0, 1.0
+    java_s = 0.0
+    total_iters = 0
+    total_ap_len = 0
+    guesses = 0
+    bigint_guesses = 0
+    total_pruned_edges = 0
+    total_candidate_edges = 0
+    peak_jvm_delta = 0.0
+    status = "OK"
+
+    JavaThread = jpype.JClass("java.lang.Thread")
+    worker_jthread = JavaThread.currentThread()
+    timed_out_flag = threading.Event()
+
+    def _on_timeout():
+        timed_out_flag.set()
+        try:
+            worker_jthread.interrupt()
+        except Exception:
+            pass
+
+    timer = threading.Timer(timeout_s, _on_timeout) if timeout_s and timeout_s > 0 else None
+    if timer is not None:
+        timer.daemon = True
+        timer.start()
+
+    try:
+        while (high - low) > 0.5 * float(delta):
+            if timed_out_flag.is_set() or (timeout_s and (time.perf_counter() - t0) > timeout_s):
+                status = f"TIMEOUT(>{int(timeout_s)}s)"
+                best_upper = float("nan")
+                break
+
+            mid = 0.5 * (low + high)
+            g_mid = math.pow(mid / float(k), p)
+            s2 = (g_mid * delta_in) / (2.0 * p)
+            if s2 <= 0.0:
+                low = mid
+                continue
+
+            g_high = math.pow(high / float(k), p)
+            max_allowed = min(global_max_cost, float(n) * g_high) if enable_pruning else float("inf")
+
+            gtSolver = MappingCls(
+                n, X_arr, Y_arr, C_java, delta_in, float(s1), float(s2),
+                max_iters, True, p, float(max_allowed), True
+            )
+            java_s += float(gtSolver.getTimeTaken())
+            total_iters += int(gtSolver.getIterations())
+            total_ap_len += int(gtSolver.getAPLengths())
+            guesses += 1
+            if gtSolver.isUsedBigInt():
+                bigint_guesses += 1
+            total_pruned_edges += int(gtSolver.getPrunedCount())
+            total_candidate_edges += n * n
+
+            cand, _, _, feasible = RPWMod._eval_guess_curve(gtSolver, s1, s2, k_pow_p, p, k)
+
+            rt = JavaRuntimeCls.getRuntime()
+            curr_mb = (rt.totalMemory() - rt.freeMemory()) / (1024.0 * 1024.0)
+            peak_jvm_delta = max(peak_jvm_delta, curr_mb - jvm_before)
+            del gtSolver
+
+            if not feasible or cand is None:
+                low = mid
+                continue
+
+            best_upper = min(best_upper, max(mid, cand))
+            if cand <= mid + 1e-12:
+                high = mid
+            else:
+                low = mid
+
+    except Exception as e:
+        err_name = type(e).__name__
+        if timed_out_flag.is_set() or (timeout_s and (time.perf_counter() - t0) >= timeout_s):
+            status = f"TIMEOUT(>{int(timeout_s)}s)"
+        elif "OutOfMemoryError" in str(e) or "OutOfMemoryError" in err_name:
+            status = "OOM"
+        else:
+            status = f"ERR:{err_name}"
+        best_upper = float("nan")
+    finally:
+        if timer is not None:
+            timer.cancel()
+        try:
+            JavaThread.interrupted()
+        except Exception:
+            pass
+        del C_java
+        JavaRuntimeCls.getRuntime().gc()
+
+    wall_s = time.perf_counter() - t0
+    w_hat = float(min(best_upper, high)) if status == "OK" else float("nan")
+    pruned_pct = (
+        100.0 * total_pruned_edges / total_candidate_edges
+        if total_candidate_edges > 0
+        else 0.0
+    )
+
+    return {
+        "method": "RPW_Bin",
+        "status": status,
+        "w_hat": w_hat,
+        "wall_s": wall_s,
+        "java_s": java_s,
+        "marshal_s": marshal_s,
+        "guesses": guesses,
+        "bigint_guesses": bigint_guesses,
+        "pruned_pct": pruned_pct,
+        "gt_iters": total_iters,
+        "ap_len": total_ap_len,
+        "jvm_mb": max(0.0, peak_jvm_delta),
+        "rss_mb": get_python_rss_mb(),
+    }
 
 
 def run_lmr_baseline(n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0):

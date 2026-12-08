@@ -1,0 +1,179 @@
+\section{Empirical Evaluation and Post-Preliminary Dissertation Roadmap}
+\label{sec:experiments}
+
+To validate our theoretical guarantees and map practical regime boundaries, we evaluate $\RFixed$, $\RPruned$, and external optimal transport baselines across synthetic geometric benchmarks, adversarial corner-case suites, high-exponent scaling sweeps, and ambient-dimension sweeps. Because $\RBin$ (\cref{subsec:rpw_bin}) has been established theoretically and is queued next for testbed benchmarking, our empirical evaluation focuses on isolating the exact structural effects of threshold pruning ($\RPruned$) and penalty selection ($k$), followed by a four-part research roadmap for the remainder of the doctoral dissertation.
+
+\subsection{Experimental Architecture, Telemetry, and Benchmark Suites}
+\label{subsec:exp_setup}
+
+\paragraph{Hybrid Python--Java Solver Architecture.}
+All solvers are implemented within a modular Python--Java testbed bridged via \texttt{JPype}. Input validation, unit scale normalization (\cref{lem:unit_reduction}), outer grid orchestration, and piecewise-linear augmenting-path root finding (\texttt{scipy.optimize.brentq}) execute in Python (\texttt{solver.py}), while the inner Gabow--Tarjan scaling engine executes in compiled Java (\texttt{Mapping.java}, \texttt{GTTransport.java}, and \texttt{GTTransportBigInt.java}) to eliminate interpreter loop overhead.
+
+To guarantee numerical soundness across extreme cost exponents $p$ and fine tolerances $\delta$, \texttt{Mapping.java} monitors the maximum unpruned scaled edge weight $\max_{(a,b) \notin \text{pruned}} c(a,b)/s_2$ prior to graph initialization. Whenever this ratio remains below \texttt{LONG\_EDGE\_SAFE\_LIMIT} ($10^{15}$, safely beneath \texttt{Long.MAX\_VALUE} $\approx 9.22 \times 10^{18}$), the solver executes on primitive 64-bit \texttt{long} arrays; whenever an extreme guess $g \ll 1$ and large $p$ breach this threshold, \texttt{Mapping.java} automatically dispatches the query to arbitrary-precision \texttt{BigInteger} arithmetic (\texttt{GTTransportBigInt.java}) without silently overflowing.
+
+\paragraph{Telemetry and Falsification Protocol.}
+Each solver invocation records five fine-grained telemetry counters:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \texttt{guesses}: total number of outer Gabow--Tarjan oracle queries executed;
+  \item \texttt{bigint\_guesses}: number of outer queries requiring arbitrary-precision \texttt{BigInteger} fallback;
+  \item \texttt{pruned\_pct}: mean percentage of the $n^2$ bipartite pairs masked by \cref{lem:pruning_threshold};
+  \item \texttt{gt\_iters}: cumulative Dijkstra / dual-adjustment phases across all outer guesses; and
+  \item \texttt{ap\_len}: maximum augmenting-path length encountered during search.
+\end{enumerate}
+All implementations are verified against automated stress and falsification suites (\texttt{test\_and\_audit.py} and \texttt{test\_rpw\_stress\_and\_falsification.py}) that check $\delta$-additive accuracy against exact linear-programming / network-simplex ground truth (\texttt{Exact\_RPW\_LP}) on tractable instances, verify lossless agreement between $\RFixed$ and $\RPruned$, and enforce cooperative wall-clock timeout guards.
+
+\subsection{Qualitative Plan Verification, $k$-Sensitivity, and Adversarial Stress Tests}
+\label{subsec:qualitative_results}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_vis3_pruned_bipartite_graph.png}
+  \caption{Lossless bipartite graph sparsification on $n = 60$ points ($3{,}600$ total pairs). \textbf{Left:} $\RFixed$ passes the dense complete bipartite graph to Gabow--Tarjan. \textbf{Right:} $\RPruned$ masks $79.1\%$ of candidate edges ($2{,}848/3{,}600$), retaining only $752$ local edges while recovering the identical optimal partial matching and objective ($\mathrm{RPW} = 0.0140$).}
+  \label{fig:vis3_pruned}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_vis1_mnist_morphing.png}
+  \vspace{0.4em}
+  \includegraphics[width=\textwidth]{figures/fig_vis2_snow_denoising.png}
+  \caption{Outlier-resilient partial transport plans extracted from Gabow--Tarjan augmenting-path replay. \textbf{Top:} Morphing an MNIST digit ``3'' corrupted with a stray ink smudge ($8.1\%$ unmatched mass) onto digit ``8'' under $\mathrm{RPW}_2$ ($44.6\%$ edges pruned; McCann displacement interpolation shown on matched support only). \textbf{Bottom:} Comparison between full $W_2$ (left, forced to match $15\%$ uniform ``snow'' outliers across long chords) and $\mathrm{RPW}_2$ (right, cleanly rejecting outliers while matching $87.8\%$ manifold mass).}
+  \label{fig:vis_outliers}
+\end{figure}
+
+\cref{fig:vis3_pruned} directly illustrates \cref{lem:pruning_threshold} on a 1D point-cloud instance ($n = 60$, $3{,}600$ candidate edges): masking $79.1\%$ of long-range pairs leaves $752$ surviving local edges and recovers the exact same optimal partial matching ($\mathrm{RPW} = 0.0140$) as $\RFixed$. In two dimensions (\cref{fig:vis_outliers}), extracting the combinatorial transport plan up to the equilibrium intersection cleanly isolates localized cluster corruptions (an $8.1\%$ stray smudge on MNIST digits) as well as dispersed ``snow'' outliers ($15\%$ contamination on a curved manifold), whereas full Wasserstein $W_2$ distorts the global coupling to absorb every outlier.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_k_sensitivity.png}
+  \caption{Sensitivity and phase transition across the outlier penalty scale $k$. \textbf{(A)} Recovered unmatched mass $1 - \alpha^*(k)$ decreases monotonically as $k$ increases across true outlier rates $\eta \in [0\%, 25\%]$. \textbf{(B)} Outlier-rejection $F_1$-score peaks once $k$ exceeds the intrinsic inlier displacement scale while remaining below the outlier separation scale. \textbf{(C)} At fixed $k = 0.65$, $\rpw$ exhibits graceful, bounded degradation under increasing contamination $\eta$.}
+  \label{fig:k_sensitivity}
+\end{figure}
+
+\cref{fig:k_sensitivity} characterizes the role of the outlier penalty parameter $k$ across contamination rates $\eta \in \{0\%, 5\%, 10\%, 15\%, 20\%, 25\%\}$. Consistent with the minimax trade-off $\max\{k\eps, W_{p, 1-\eps}(\mu, \nu)\}$ in \cref{def:rpw}, increasing $k$ shifts the equilibrium toward matching a larger fraction of mass (\cref{fig:k_sensitivity}A), driving outlier-identification $F_1$-score above $0.95$ at $\eta = 25\%$ once $k$ separates inlier displacements from outlier spikes (\cref{fig:k_sensitivity}B--C).
+
+\begin{table}[t]
+  \centering
+  \caption{Accuracy, solver completion rate, and wall-clock runtime across the adversarial stress-test suite (\texttt{Suite\_Adversarial}, $N=20$ trials spanning well-separated clusters, $w^* \ll \delta$, tied grids, and steep bimodal distributions with $k \in \{0.25, 1.0\}$).}
+  \label{tab:adversarial_accuracy}
+  \small
+  \resizebox{\textwidth}{!}{%
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Solver} & \textbf{OK (\%)} & \textbf{Within $\delta$ (\%)} & \textbf{Mean Error} & \textbf{Max Error} & \textbf{Wall (s)} & \textbf{Pruned (\%)} \\
+    \midrule
+    \texttt{Exact\_RPW\_LP} (Ground Truth) & $100.0\%$ & $100.0\%$ & $0.00 \times 10^0$ & $0.00 \times 10^0$ & $0.4359$ & $0.0\%$ \\
+    \texttt{RPW\_ICML\_PubRepo} (Unpatched) & $80.0\%$  & $90.0\%$  & $1.57 \times 10^{-1}$ & $6.28 \times 10^{-1}$ & $14.6672$ & $0.0\%$ \\
+    \texttt{Approx\_FixedAlpha\_PW}        & $100.0\%$ & $85.0\%$  & $5.81 \times 10^{-2}$ & $2.68 \times 10^{-1}$ & $0.5204$ & $0.0\%$ \\
+    \texttt{RPW\_LMR} \cite{raghvendra2024new} & $100.0\%$ & $100.0\%$ & $4.85 \times 10^{-5}$ & $2.51 \times 10^{-4}$ & $0.5269$ & $0.0\%$ \\
+    $\RFixed$ (Ours, Fixed Section~3)     & $100.0\%$ & $100.0\%$ & $1.02 \times 10^{-6}$ & $6.04 \times 10^{-6}$ & $4.3114$ & $0.0\%$ \\
+    $\RPruned$ (Ours, Lossless Pruned)    & $100.0\%$ & $100.0\%$ & $9.99 \times 10^{-5}$ & $5.53 \times 10^{-4}$ & $2.2297$ & $49.7\%$ \\
+    \bottomrule
+  \end{tabular}
+}
+}
+\end{table}
+
+\cref{tab:adversarial_accuracy} reports results across the 20-trial adversarial stress suite (\texttt{Suite\_Adversarial}), which probes boundary regimes including widely separated clusters (\texttt{adv\_far\_clusters}), near-zero distances ($w^* \ll \delta$), grid-tied coordinates, and steep bimodal distributions with $k = 0.25$. While the unpatched public ICML repository implementation (\texttt{RPW\_ICML\_PubRepo}) fails $20\%$ of runs and incurs a maximum error of $0.6285$ (exceeding $\delta = 0.05$ by more than $12\times$), both $\RFixed$ (max error $6.04 \times 10^{-6}$) and $\RPruned$ (max error $5.53 \times 10^{-4}$) achieve $100\%$ $\delta$-accuracy while $\RPruned$ prunes $49.7\%$ of candidate edges and cuts mean runtime nearly in half ($2.23\text{ s}$ vs.\ $4.31\text{ s}$).
+
+\subsection{High-$p$ Register Preservation, Ambient Dimension, and Large-$n$ Scaling}
+\label{subsec:scaling_results}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/exp_p_scaling_limit_SuiteP3_FixedVsPruned_2026-12-06-22-11_wallclock_all_n.png}
+  \caption{Wall-clock runtime across cost exponent $p \in [2, 32]$ ($\log_2$ scale) for $n \in \{500, 1000, 2000\}$ (\texttt{SuiteP3}). Without edge pruning, $\RFixed$ crosses \texttt{LONG\_EDGE\_SAFE\_LIMIT} ($10^{15}$) at $p = 9$ and incurs an immediate jump into \texttt{BigInteger} arithmetic, whereas $\RPruned$ remains in 64-bit \texttt{long} registers and speeds up monotonically with $p$.}
+  \label{fig:suite_p3}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Wall-clock solver time, speedup, \texttt{BigInteger} fallback count, pruned edge fraction, and JVM heap usage across sample sizes $n \in \{500, 1000, 2000\}$ and cost exponents $p \in \{2, 8, 9, 16, 32\}$ (\texttt{SuiteP3}, mean over $3$ trials at $\delta = 0.1$).}
+  \label{tab:p_scaling_limit}
+  \small
+  \resizebox{\textwidth}{!}{%
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}rrlccccc@{}}
+    \toprule
+    $n$ & $p$ & \textbf{Solver} & \textbf{Wall (s)} & \textbf{Speedup} & \textbf{BigInt Guesses} & \textbf{Pruned (\%)} & \textbf{JVM (MB)} \\
+    \midrule
+    500  & 2  & $\RFixed$  & $0.2284$  & $1.00\times$ & $0.0$ & $0.0\%$  & $163.1$ \\
+    500  & 2  & $\RPruned$ & $0.2923$  & $0.78\times$ & $0.0$ & $8.0\%$  & $163.0$ \\
+    500  & 8  & $\RFixed$  & $0.2492$  & $1.00\times$ & $0.0$ & $0.0\%$  & $163.1$ \\
+    500  & 8  & $\RPruned$ & $0.1616$  & $1.54\times$ & $0.0$ & $95.9\%$ & $163.1$ \\
+    500  & 9  & $\RFixed$  & $2.5594$  & $1.00\times$ & $1.0$ & $0.0\%$  & $2851.7$ \\
+    500  & 9  & $\RPruned$ & $0.1485$  & $17.23\times$ & $0.0$ & $96.5\%$ & $163.1$ \\
+    500  & 16 & $\RFixed$  & $3.6991$  & $1.00\times$ & $2.0$ & $0.0\%$  & $4416.6$ \\
+    500  & 16 & $\RPruned$ & $0.1078$  & $34.33\times$ & $0.0$ & $98.0\%$ & $163.0$ \\
+    500  & 32 & $\RFixed$  & $3.6244$  & $1.00\times$ & $2.0$ & $0.0\%$  & $4033.9$ \\
+    500  & 32 & $\RPruned$ & $0.0761$  & $\mathbf{47.63\times}$ & $0.0$ & $98.6\%$ & $162.8$ \\
+    \midrule
+    1000 & 2  & $\RFixed$  & $0.7179$  & $1.00\times$ & $0.0$ & $0.0\%$  & $209.7$ \\
+    1000 & 2  & $\RPruned$ & $0.7657$  & $0.94\times$ & $0.0$ & $0.5\%$  & $209.2$ \\
+    1000 & 8  & $\RFixed$  & $0.9464$  & $1.00\times$ & $0.0$ & $0.0\%$  & $316.3$ \\
+    1000 & 8  & $\RPruned$ & $0.6857$  & $1.38\times$ & $0.0$ & $95.2\%$ & $316.3$ \\
+    1000 & 9  & $\RFixed$  & $17.8068$ & $1.00\times$ & $1.0$ & $0.0\%$  & $4626.2$ \\
+    1000 & 9  & $\RPruned$ & $0.6482$  & $27.47\times$ & $0.0$ & $96.0\%$ & $316.3$ \\
+    1000 & 16 & $\RFixed$  & $21.6075$ & $1.00\times$ & $2.0$ & $0.0\%$  & $5526.6$ \\
+    1000 & 16 & $\RPruned$ & $0.4886$  & $44.22\times$ & $0.0$ & $97.9\%$ & $313.2$ \\
+    1000 & 32 & $\RFixed$  & $18.6545$ & $1.00\times$ & $2.0$ & $0.0\%$  & $5128.7$ \\
+    1000 & 32 & $\RPruned$ & $0.3397$  & $\mathbf{54.91\times}$ & $0.0$ & $98.6\%$ & $257.6$ \\
+    \midrule
+    2000 & 2  & $\RFixed$  & $2.5618$  & $1.00\times$ & $0.0$ & $0.0\%$  & $418.1$ \\
+    2000 & 2  & $\RPruned$ & $2.5648$  & $1.00\times$ & $0.0$ & $0.0\%$  & $416.2$ \\
+    2000 & 8  & $\RFixed$  & $2.8198$  & $1.00\times$ & $0.0$ & $0.0\%$  & $418.1$ \\
+    2000 & 8  & $\RPruned$ & $1.9567$  & $1.44\times$ & $0.0$ & $97.6\%$ & $418.1$ \\
+    2000 & 9  & $\RFixed$  & $71.7843$ & $1.00\times$ & $1.0$ & $0.0\%$  & $4117.5$ \\
+    2000 & 9  & $\RPruned$ & $1.8052$  & $39.76\times$ & $0.0$ & $98.0\%$ & $418.1$ \\
+    2000 & 16 & $\RFixed$  & $67.4436$ & $1.00\times$ & $1.0$ & $0.0\%$  & $4288.9$ \\
+    2000 & 16 & $\RPruned$ & $1.4347$  & $47.01\times$ & $0.0$ & $99.0\%$ & $429.9$ \\
+    2000 & 32 & $\RFixed$  & $59.4008$ & $1.00\times$ & $2.0$ & $0.0\%$  & $4823.0$ \\
+    2000 & 32 & $\RPruned$ & $1.2652$  & $\mathbf{46.95\times}$ & $0.0$ & $98.5\%$ & $664.1$ \\
+    \bottomrule
+  \end{tabular}
+}
+}
+\end{table}
+
+\paragraph{64-Bit Register Preservation Across Cost Exponent $p$ (\texttt{SuiteP1} \& \texttt{SuiteP3}).}
+In \texttt{SuiteP1}, the original $\mathrm{RPW\text{-}LMR}$ baseline \cite{raghvendra2024new} exhibits exponential runtime blowup driven by $(2/\delta)^p$ scaling and overflows/times out for all $p \ge 5$ across $n \in \{500, 1000, 2000\}$. Comparing $\RFixed$ against $\RPruned$ up to $p = 32$ in \cref{fig:suite_p3} and \cref{tab:p_scaling_limit} (\texttt{SuiteP3}) reveals a sharp phase transition at $p = 9$:
+\begin{itemize}[leftmargin=1.5em]
+  \item For $p \le 8$, both solvers execute in primitive 64-bit \texttt{long} arithmetic with zero \texttt{BigInteger} fallbacks; once $p$ exceeds $d \ln n$ ($p \in \{6, 8\}$), $\RPruned$ prunes $91.8\%\text{--}97.6\%$ of candidate pairs and already achieves a $1.38\times\text{--}1.54\times$ speedup over $\RFixed$.
+  \item At $p = 9$, unpruned long-range edges satisfy $c(a,b)/s_2 > 10^{15}$, triggering \texttt{BigInteger} fallback in $\RFixed$ ($1.0\text{--}2.0$ \texttt{BigInt} guesses per solve) and causing an immediate $10\times\text{--}25\times$ jump in runtime alongside an order-of-magnitude spike in JVM heap allocation (up to $6.76\text{ GB}$ at $n=1000, p=12$).
+  \item In contrast, $\RPruned$ eliminates $95.9\%\text{--}99.2\%$ of edges prior to integer scaling (\cref{rem:register_bound}), keeping surviving scaled weights bounded by $2pn/\delta \ll 10^{15}$. Consequently, $\RPruned$ incurs \textbf{zero} \texttt{BigInteger} fallbacks across all 108 trials up to $p = 32$ and decreases monotonically in runtime as $p$ increases, reaching peak speedups of $\mathbf{47.63\times}$ ($n=500, p=32$), $\mathbf{54.91\times}$ ($n=1000, p=32$), and $\mathbf{46.95\times}$ ($n=2000, p=32$).
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/exp_dimension_scaling_SuiteD3_NoiseRobustness_2026-12-06-22-18_noise_robustness.png}
+  \caption{Intrinsic vs.\ ambient dimension scaling across $d \in \{2, 8, 32, 128\}$ at $k = 0.65$ (\texttt{SuiteD3}). \textbf{Left:} On a 2D manifold embedded in $\R^d$, $\rpw$ remains invariant to ambient dimension $d$ and suppresses $10\%$ outliers ($\hat{w} \approx 0.10$ vs.\ $\approx 0.34$ for full $W_p$). \textbf{Right:} On isotropic uniform $[0, 1]^d$ point clouds, concentration of measure causes pairwise distances to grow with $d$, merging $\rpw$ and $W_p$ once typical inlier distances exceed $k$.}
+  \label{fig:suite_d3}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_large_n_scaling.png}
+  \caption{Large-$n$ scaling ($n \in \{5000, 10000\}$, $p = 2$) without spatial indexing. Both wall-clock runtime (left) and JVM heap footprint (right) remain governed by the $O(n^2)$ dense distance-matrix and boolean-mask allocation in \texttt{Mapping.java}, directly motivating Milestone~1.}
+  \label{fig:large_n}
+\end{figure}
+
+\paragraph{Intrinsic Manifold Structure vs.\ High-Dimensional Concentration (\texttt{SuiteD3} \& Large-$n$).}
+\cref{fig:suite_d3} delineates the geometric regime boundary of $\rpw$ as ambient dimension increases from $d = 2$ to $d = 128$:
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Low-Intrinsic-Dimension Manifolds (\cref{fig:suite_d3}, Left):} When data lie on a 2D manifold embedded in $\R^{128}$, intrinsic pairwise distances remain small regardless of $d$. $\rpw$ rejects the $10\%$ outliers cleanly ($\hat{w} \approx 0.10$ across all $d$), whereas full $W_p$ ($\eps = 0$) suffers severe distortion ($\approx 0.32\text{--}0.37$).
+  \item \textbf{Isotropic Full-Dimensional Hypercubes (\cref{fig:suite_d3}, Right):} On isotropic uniform $[0, 1]^d$ clouds, concentration of measure drives typical inlier distances upward as $d$ grows, reducing pruning effectiveness and causing $\rpw$ at fixed $k = 0.65$ to track full $W_p$ once inlier distances approach $k$.
+  \item \textbf{Quadratic Memory and Masking Floor at $n = 10{,}000$ (\cref{fig:large_n}):} At $p = 2$ and $n \in \{5{,}000, 10{,}000\}$, $\RPruned$ and $\RFixed$ exhibit identical JVM heap growth ($\approx 3.6\text{ GiB}$ at $n=5{,}000$; $\approx 14.9\text{ GiB}$ at $n=10{,}000$) and wall-clock scaling because \texttt{Mapping.java} materializes dense $n \times n$ cost and boolean mask arrays upfront.
+\end{itemize}
+
+\subsection{Post-Preliminary Dissertation Roadmap}
+\label{subsec:roadmap}
+
+Building directly on the theoretical results and empirical regime boundaries established above, the remainder of the doctoral dissertation will execute four concrete milestones:
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Milestone 1 — Integrating $\RBin$ and Spatial Range Indexing ($O(n \operatorname{polylog} n)$ End-to-End):} First, integrate $\RBin$ (\cref{alg:rpw_bin}) into the Python--Java testbed to benchmark its $\lceil \log_2(3/\delta) \rceil$ outer loop against $\RPruned$'s $O(1/\delta)$ grid scan across tight tolerances $\delta \in [10^{-4}, 10^{-2}]$. Second, eliminate the $O(n^2)$ memory and mask bottleneck observed in \cref{fig:large_n} by replacing dense $n \times n$ matrix allocation in \texttt{Mapping.java} with sparse adjacency lists populated via $kd$-tree / cover-tree range queries of radius $g / s_1^{1/p}$, achieving genuine $O(n \operatorname{polylog} n \cdot \operatorname{poly}(1/\delta))$ end-to-end runtime and linear memory for $p \ge d \ln n$.
+  \item \textbf{Milestone 2 — Sub-Quadratic One-Dimensional $(p,k)$-RPW for $p \ge 2$:} Leverage the contiguous balanced interval decomposition of \cref{thm:karamata_intervals} to break the $O(n^2)$ dynamic-programming barrier for 1D $(p,k)$-RPW when $p \ge 2$. Specifically, we will investigate divide-and-conquer / SMAWK-style concave-Monge acceleration over balanced prefix intervals so that each 1D slice evaluates in $O(n \operatorname{polylog} n)$ time, unlocking sub-quadratic $\widehat{\mathrm{SRPW}}_{p,k,L}$ in $\R^d$.
+  \item \textbf{Milestone 3 — Variance-Reduced and Max-Sliced $\srpw$ in High Dimensions:} Address the $1/\sqrt{d}$ spherical projection contraction identified in \cref{thm:srpw_robustness} and the isotropic concentration regime of \cref{fig:suite_d3} by developing quasi-Monte Carlo spherical quadrature and discriminative Max-Sliced $(p,k)$-RPW ($\mathrm{Max\text{-}SRPW}_{p,k}(\mu, \nu) := \sup_{\theta \in \sphere} \rpw(\radon\mu, \radon\nu)$) with Riemannian subgradient optimization.
+  \item \textbf{Milestone 4 — Certified $2$-Feasible Euclidean Quadtree Oracles:} Complete the algorithmic counterpart to \cref{thm:two_feasible} by designing a compressed-quadtree / WSPD dual-maintenance data structure for $p > 1$ that guarantees both $2$-feasible soundness and dual-progress completeness in sub-quadratic time, and evaluate the resulting solvers on large-scale point-cloud registration and contaminated generative modeling benchmarks.
+\end{enumerate}

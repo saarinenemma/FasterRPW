@@ -23,9 +23,14 @@ REFERENCED BY (Internal files that import/call/reference this file):
   - tests/test_rpw_stress_and_falsification.py
   - tests/_template_test.py
 
+  - experiments/exp_bin_scaling.py
+
+  - tests/test_rpw_invariants.py
+
 ENTRY POINT / MAIN API:
   RPW_ICML(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, return_plan=False) -> (w_hat, elapsed_s) or (w_hat, elapsed_s, plan_dict);
   RPW_Pruned(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, return_plan=False) -> (w_hat, elapsed_s) or (w_hat, elapsed_s, plan_dict);
+  RPW_Bin(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, enable_pruning=True, return_plan=False) -> (w_hat, elapsed_s) or (w_hat, elapsed_s, plan_dict);
   get_last_telemetry() -> dict with guesses, bigint_guesses, pruned_pct, gt_iters, ap_len;
   solve_with_timeout(fn, timeout_s, *args, **kwargs) -> executes solver with daemon timeout guard.
 ================================================================================
@@ -341,6 +346,190 @@ def RPW_Pruned(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, retu
         batch_size, X_array, Y_array, C=C, delta=delta, k=k, p=p,
         enable_pruning=True, return_plan=return_plan
     )
+
+
+def _eval_guess_curve(gtSolver, s1, s2, k_pow_p, p, k):
+    """
+    Evaluate the augmenting-path equilibrium candidate at a single guess g.
+    Returns (cand_w, step_idx, step_frac, is_feasible_at_guess).
+    """
+    cumFlow, cumCost = _extract_ap_curves(gtSolver, s1, s2, k_pow_p)
+    if cumFlow is None:
+        return None, -1, 1.0, False
+
+    estimate = (k * max(0.0, 1.0 - cumFlow[-1])) ** p
+    if estimate >= cumCost[-1] - 1e-15:
+        cand = 1.0 - float(cumFlow[-1])
+        return cand, int(len(cumFlow) - 1), 1.0, True
+
+    d_cost = (k * (1.0 - cumFlow)) ** p - cumCost
+    cross_indices = np.nonzero(d_cost <= 0)[0]
+    if cross_indices.size == 0:
+        return None, -1, 1.0, False
+
+    first_idx = int(cross_indices[0])
+    if first_idx == 0:
+        x0, y0 = 0.0, 0.0
+        x1, y1 = float(cumFlow[0]), float(cumCost[0])
+    else:
+        x0, y0 = float(cumFlow[first_idx - 1]), float(cumCost[first_idx - 1])
+        x1, y1 = float(cumFlow[first_idx]), float(cumCost[first_idx])
+
+    alpha = find_intersection_point_p(x0, y0, x1, y1, p, k=k)
+    cand = 1.0 - float(alpha)
+    denom = x1 - x0
+    frac = float(np.clip((alpha - x0) / denom, 0.0, 1.0)) if denom > 1e-18 else 1.0
+    return cand, first_idx, frac, True
+
+
+def RPW_Bin(
+    batch_size,
+    X_array,
+    Y_array,
+    C=None,
+    delta=0.001,
+    k=1,
+    p=2,
+    enable_pruning=True,
+    return_plan=False,
+):
+    """
+    Tube-trapping bisection solver (RPW-Bin) reducing outer Gabow-Tarjan calls
+    from O(1/delta) to O(log(1/delta)) using inner tolerance delta_in = delta / 2
+    and cumulative upper-bracket edge pruning.
+    """
+    if k <= 0.0:
+        raise ValueError(f"k must be > 0, got {k}")
+    if not (0.0 < delta < 1.0):
+        raise ValueError(f"delta must be in (0, 1), got {delta}")
+
+    ensure_jvm()
+    Mapping = jpype.JClass("optimaltransport.Mapping")
+    nz = batch_size
+
+    delta_in = 0.5 * float(delta)
+    s1 = (2.0 * p * nz) / delta_in
+    if s1 > INT32_SAFE_MAX:
+        raise OverflowError(
+            f"RPW_Bin supply scaling s1={s1:.3e} exceeds 32-bit int range in Mapping.java"
+        )
+
+    max_iters = int(math.ceil((8.0 * p) / (delta_in ** 2)))
+
+    C_arr = np.asarray(C, dtype=np.float64)
+    k_pow_p = float(k) ** int(p)
+    C_norm = (C_arr / k_pow_p) if k != 1.0 else C_arr
+    C_java = _to_java_2d_double(C_norm)
+
+    global_max_cost = (
+        float(nz) * math.pow((1.0 + delta_in / 4.0) / float(k), p)
+        if enable_pruning
+        else float("inf")
+    )
+
+    low = 0.0
+    high = 1.0
+    best_upper = 1.0
+    java_time = 0.0
+
+    guesses = 0
+    bigint_guesses = 0
+    total_pruned = 0
+    total_gt_iters = 0
+    max_ap_len = 0
+
+    best_solver = None
+    best_step = -1
+    best_frac = 1.0
+    best_guess = 1.0
+    best_pruned_pct = 0.0
+
+    while (high - low) > 0.5 * float(delta):
+        mid = 0.5 * (low + high)
+        g_mid = math.pow(mid / float(k), p)
+        s2 = (g_mid * delta_in) / (2.0 * p)
+        if s2 <= 0.0:
+            low = mid
+            continue
+
+        g_high = math.pow(high / float(k), p)
+        max_allowed = min(global_max_cost, float(nz) * g_high) if enable_pruning else float("inf")
+
+        gtSolver = Mapping(
+            nz, X_array, Y_array, C_java, delta_in, float(s1), float(s2),
+            max_iters, True, p, float(max_allowed), True, bool(return_plan)
+        )
+        java_time += gtSolver.getTimeTaken()
+        guesses += 1
+        if gtSolver.isUsedBigInt():
+            bigint_guesses += 1
+        pruned_cnt = int(gtSolver.getPrunedCount())
+        total_pruned += pruned_cnt
+        total_gt_iters += int(gtSolver.getIterations())
+        max_ap_len = max(max_ap_len, int(gtSolver.getAPLengths()))
+
+        cand, cand_step, cand_frac, feasible = _eval_guess_curve(
+            gtSolver, s1, s2, k_pow_p, p, k
+        )
+
+        if not feasible or cand is None:
+            low = mid
+            continue
+
+        eff_val = max(mid, cand)
+        if eff_val <= best_upper:
+            best_upper = eff_val
+            if return_plan:
+                best_solver = gtSolver
+                best_step = cand_step
+                best_frac = cand_frac
+                best_guess = mid
+                best_pruned_pct = (100.0 * pruned_cnt / float(nz * nz)) if nz > 0 else 0.0
+
+        if cand <= mid + 1e-12:
+            high = mid
+        else:
+            low = mid
+
+    w_hat = float(min(best_upper, high))
+    avg_pruned_pct = (
+        (100.0 * total_pruned / float(max(1, guesses) * nz * nz))
+        if (enable_pruning and nz > 0)
+        else 0.0
+    )
+    LAST_TELEMETRY.update({
+        "guesses": guesses,
+        "bigint_guesses": bigint_guesses,
+        "pruned_pct": round(avg_pruned_pct, 2),
+        "gt_iters": total_gt_iters,
+        "ap_len": max_ap_len,
+    })
+
+    if not return_plan:
+        return w_hat, java_time
+
+    if best_solver is None or best_step < 0:
+        best_flow_mat = np.zeros((nz, nz), dtype=np.float64)
+        ap_history = []
+    else:
+        best_flow_mat = np.array(
+            best_solver.getFlowAtStep(best_step, float(best_frac)), dtype=np.float64
+        )
+        raw_paths = best_solver.getAPPathsUpTo(best_step, float(best_frac))
+        ap_history = [
+            (float(row[0]), np.asarray(row[1:], dtype=np.int32))
+            for row in raw_paths
+            if len(row) >= 3 and float(row[0]) > 1e-15
+        ]
+    plan = _extract_sparse_plan(
+        best_flow_mat,
+        X_array,
+        Y_array,
+        pruned_pct=best_pruned_pct if best_pruned_pct > 0 else avg_pruned_pct,
+        best_guess=best_guess,
+    )
+    plan["ap_history"] = ap_history
+    return w_hat, java_time, plan
 
 
 def RPW_LMR(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2):

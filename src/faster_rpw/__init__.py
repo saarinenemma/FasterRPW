@@ -22,6 +22,10 @@ REFERENCED BY (Internal files that import/call/reference this file):
   - tests/test_rpw_stress_and_falsification.py
   - tests/_template_test.py
 
+  - experiments/exp_bin_scaling.py
+
+  - tests/test_rpw_invariants.py
+
 ENTRY POINT / MAIN API:
   ensure_jvm(heap: str = "-Xmx4g") -> Starts JPype JVM with optimaltransport.jar on the classpath; get_jar_path() -> Returns path to packaged JAR.
 ================================================================================
@@ -82,5 +86,5 @@ def ensure_jvm(heap: str | None = None) -> None:
 
 # Submodule exports MUST sit below helper definitions to avoid circular imports
 from . import solver, utils  # noqa: E402
-from .solver import RPW_ICML, RPW_Pruned, RPW_LMR, find_intersection_point_p  # noqa: E402
+from .solver import RPW_ICML, RPW_Pruned, RPW_Bin, RPW_LMR, find_intersection_point_p  # noqa: E402
 from .utils import *  # noqa: F401, F403, E402

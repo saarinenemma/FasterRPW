@@ -1,0 +1,124 @@
+\section{Preliminaries and ICML 2025 Foundations}
+\label{sec:preliminaries}
+
+This section establishes our canonical notation, formalizes the $(p,k)$-RPW problem and its reduction to unit diameter, and reviews the conditional lower bound and baseline $\delta$-scaling framework from our ICML 2025 work \cite{saarinen2025faster} that motivate the advances in \cref{sec:fast_solvers,sec:sliced_geometric}.
+
+\subsection{Formal Definitions and Unit-Diameter Reduction}
+Let $(\mathcal{X}, \dist)$ be a metric space, and consider two discrete probability distributions $\mu = \sum_{a \in A} \mu(a)\delta_a$ and $\nu = \sum_{b \in B} \nu(b)\delta_b$ supported on finite point sets $A, B \subset \mathcal{X}$ with $|A| = |B| = n$, non-negative weights $\mu(a), \nu(b) > 0$, and $\sum_{a \in A} \mu(a) = \sum_{b \in B} \nu(b) = 1$. Denote the minimum point mass by $\wmin := \min\{\min_{a \in A}\mu(a),\, \min_{b \in B}\nu(b)\}$; in the uniform-weight setting, $\mu(a) = \nu(b) = \wmin = 1/n$.
+
+For any transported mass fraction $\alpha \in [0, 1]$, the \textbf{partial coupling polytope} $\coupl$ consists of all non-negative transport plans $\sigma : A \times B \to \R_{\ge 0}$ satisfying:
+\begin{equation}
+  \sum_{b \in B} \sigma(a, b) \le \mu(a) \quad \forall a \in A, \qquad
+  \sum_{a \in A} \sigma(a, b) \le \nu(b) \quad \forall b \in B, \qquad
+  \sum_{a \in A}\sum_{b \in B} \sigma(a, b) = \alpha.
+\end{equation}
+Given a cost exponent $p \ge 1$, we define the pairwise transport cost $c(a, b) := \dist(a, b)^p$ and the \textbf{unscaled $p$-th power plan cost}:
+\begin{equation}
+  w(\sigma) := \sum_{(a, b) \in A \times B} \sigma(a, b)\, c(a, b).
+\end{equation}
+The $\alpha$-Partial $p$-Wasserstein distance is $\pwass(\mu, \nu) := \big(\min_{\sigma \in \coupl} w(\sigma)\big)^{1/p}$, recovering classical $\wass(\mu, \nu)$ when $\alpha = 1$.
+
+\begin{definition}[$(p, k)$-Robust Partial Wasserstein]
+\label{def:rpw}
+For any cost exponent $p \ge 1$ and outlier penalty scale $k > 0$, the $(p, k)$-Robust Partial Wasserstein distance between $\mu$ and $\nu$ is
+\begin{equation}
+  \rpw(\mu, \nu) := \inf_{\eps \in [0, 1]} \max\Big\{ k\eps,\; W_{p, 1-\eps}(\mu, \nu) \Big\}
+  = \inf_{\alpha \in [0, 1]} \inf_{\sigma \in \coupl} \max\Big\{ k(1-\alpha),\; w(\sigma)^{1/p} \Big\}.
+\end{equation}
+\end{definition}
+
+Observe the equilibrium structure of \cref{def:rpw}: as the transported mass $\alpha$ increases from $0$ to $1$, the discarded-mass penalty $k(1-\alpha)$ decreases linearly from $k$ to $0$, while the minimum partial transport cost $\pwass(\mu, \nu)$ increases monotonically from $0$ to $\wass(\mu, \nu)$. Because one curve is continuous and decreasing while the other is continuous and non-decreasing, the infimum is achieved at their unique intersection point where $k(1-\alpha^*) = w(\sopt)^{1/p}$ (unless $\wass(\mu, \nu) \le k$, in which case $\alpha^* = 1$ and $\rpw(\mu, \nu) = \wass(\mu, \nu)$).
+
+\begin{lemma}[Canonical Reduction to $k = 1$ and Unit Diameter]
+\label{lem:unit_reduction}
+Define the truncated, normalized metric $\ndist(a, b) := \min\{\dist(a, b) / k,\, 1\}$ on $\mathcal{X}$, with normalized cost $\tilde{c}(a, b) := \ndist(a, b)^p$. Writing $\rpwn(\mu, \nu)$ for the $(p, 1)$-RPW distance under $\ndist$, we have $\rpw(\mu, \nu) = k \cdot \rpwn(\mu, \nu)$ for all $\mu, \nu$.
+\end{lemma}
+
+\begin{proof}[Proof Sketch]
+First, $\ndist$ remains a valid metric because $x \mapsto \min\{x/k, 1\}$ is non-decreasing, subadditive, and vanishes only at $x = 0$. Second, in any optimal plan $\sopt$ with $\rpw(\mu, \nu) \le k$, no positive mass can traverse an edge with $\dist(a,b) > k$: removing mass $\Delta$ from such an edge strictly decreases $w(\sigma)^{1/p}$ while increasing $k(1-\alpha)$ by at most $k\Delta < \dist(a,b)\Delta$. Thus, clamping distances above $k$ leaves the optimal coupling unchanged, and dividing all distances and $k$ by $k$ scales $\rpw$ by $1/k$.
+\end{proof}
+
+By \cref{lem:unit_reduction}, we assume without loss of generality throughout algorithmic analysis that $k = 1$ and $\dist(a,b) \le 1$, solving for $\rpwn(\mu, \nu) \in [0, 1]$ up to an additive error $\delta \in (0, 1)$ (corresponding to an additive error $k\delta$ in $\rpw$).
+
+
+\paragraph{Terminology Convention.}
+Throughout this report, we refer to $\mu, \nu$ as \emph{discrete probability measures} (or \emph{distributions}) and to $A, B \subset \mathcal{X}$ as their \emph{finite support sets} (or \emph{point clouds} when $\mathcal{X} = \R^d$). Whenever unweighted point clouds $A, B \subset \R^d$ of cardinality $n$ are given directly, we identify them with their uniform empirical measures $\mu = \frac{1}{n}\sum_{a \in A}\delta_a$ and $\nu = \frac{1}{n}\sum_{b \in B}\delta_b$.
+
+\subsection{Fine-Grained Conditional Lower Bound}
+\label{subsec:lower_bound}
+
+Before designing approximation algorithms, we establish why exact and high-precision $(p,k)$-RPW computations face an inherent combinatorial barrier on general pairwise cost inputs.
+
+\begin{theorem}[Conditional Lower Bound for $\delta$-Additive $\wass$ and $\rpwn$ \cite{lahn2025faster}]
+\label{thm:lower_bound}
+Suppose there exists a \emph{combinatorial} algorithm $\mathcal{A}$ that computes a $\delta$-additive approximation to $\wass(\mu, \nu)$ (or $\rpwn(\mu, \nu)$) on general bounded pairwise cost matrices $c : A \times B \to [0, 1]$ in time $T(n, \delta, p) = O(n^2 / \delta^{p(1-\eps)})$ for any fixed exponent $p \ge 1$ and constant $\eps \in (0, 1)$. Then $\mathcal{A}$ can be adapted to decide whether an unweighted bipartite graph $G(A \cup B, E)$ with $|A| = |B| = n$ contains a perfect matching in $O(n^{2.5 - \eps^2/2})$ time.
+\end{theorem}
+
+\begin{proof}
+Let $G(A \cup B, E)$ be an unweighted bipartite graph with $|A| = |B| = n$. Define uniform discrete probability distributions $\mu(a) = 1/n$ for all $a \in A$ and $\nu(b) = 1/n$ for all $b \in B$, and define the pairwise cost matrix $c : A \times B \to \{0, 1\}$ by
+\begin{equation}
+  c(a, b) = \begin{cases}
+    0 & \text{if } (a, b) \in E, \\
+    1 & \text{if } (a, b) \notin E.
+  \end{cases}
+\end{equation}
+Under $k = 1$, discarding any mass fraction $\eps_{\mathrm{drop}} > 0$ incurs penalty $1 \cdot \eps_{\mathrm{drop}}$ whereas every pairwise cost is at most $1$, so $\eps_{\mathrm{drop}}^* = 0$ and $\rpwn(\mu, \nu) = \wass(\mu, \nu)$ (where $w(\sigma)^{1/p} = (\sum_{a,b} \sigma(a,b)c(a,b))^{1/p}$).
+
+Let $M^* \subseteq E$ be a maximum-cardinality matching in $G$. In any optimal coupling $\sopt \in \mathcal{U}_1(\mu, \nu)$, at most $|M^*|$ units of $1/n$ mass can traverse zero-cost edges in $E$, while the remaining $(n - |M^*|)$ units must traverse unit-cost non-edges:
+\begin{equation}
+  \rpwn(\mu, \nu) = \wass(\mu, \nu) = \left( \frac{n - |M^*|}{n} \right)^{1/p}.
+\end{equation}
+In particular, if $G$ admits a perfect matching ($|M^*| = n$), then $\rpwn(\mu, \nu) = 0$.
+
+Set $\delta := \frac{1}{2} n^{-\frac{1+\eps}{2p}}$ and invoke $\mathcal{A}$ on $(\mu, \nu, c)$ with additive tolerance $\delta$, obtaining a transport plan $\sigma$ satisfying $w(\sigma)^{1/p} \le \rpwn(\mu, \nu) + \delta$ in time $T(n, \delta, p)$. If $G$ contains a perfect matching, then $w(\sigma)^{1/p} \le \delta$, which implies that the total fractional mass routed along non-edges satisfies
+\begin{equation}
+  \sum_{(a,b) \notin E} \sigma(a, b) = w(\sigma) \le \delta^p = \frac{1}{2^p} n^{-\frac{1+\eps}{2}}.
+\end{equation}
+Scaling supplies, demands, and flows by $n$ yields a fractional flow of value $n$ whose total weight on non-edges is at most $n \delta^p < n^{(1-\eps)/2}$. Applying near-linear cycle canceling \cite{kang2015rounding} with edge weights $\mathbf{1}_{(a,b) \notin E}$ in $O(n^2)$ time rounds this fractional flow without increasing non-edge weight, producing an integral bijection $M'$ on $A \times B$ containing at most $\lfloor n \delta^p \rfloor$ non-edges. Deleting all non-edges leaves a valid matching in $G$ with $K \le \lfloor n \delta^p \rfloor = O(n^{(1-\eps)/2})$ unmatched vertices. Executing at most $K$ augmenting-path searches in $G$ (each taking $O(n^2)$ time) certifies a perfect matching if and only if all $K$ vertices are matched, in total time
+\begin{equation}
+  T(n, \delta, p) + O(n^2 \cdot n^{(1-\eps)/2})
+  = O\!\left(\frac{n^2}{\left(\tfrac{1}{2} n^{-\frac{1+\eps}{2p}}\right)^{p(1-\eps)}}\right) + O\!\left(n^{2.5 - \eps/2}\right)
+  = O\!\left(n^{2.5 - \eps^2/2}\right),
+\end{equation}
+since $\eps^2 / 2 < \eps / 2$ for every $\eps \in (0, 1)$.
+\end{proof}
+
+\paragraph{Implications for Algorithm Design.}
+\cref{thm:lower_bound} governs the algorithmic architecture of this report in two complementary ways:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \emph{Why $\delta$-Approximation Is Mandatory:} Setting $\delta \to 0$ (exact $\rpwn$ computation) or even inverse-polynomial precision $\delta = n^{-\Omega(1/p)}$ breaches the classical $O(n^{2.5})$ Hopcroft--Karp combinatorial bipartite matching barrier (note that while almost-linear interior-point methods solve unweighted max-flow in $O(m^{1+o(1)})$ time \cite{chen2022maximum}, no purely combinatorial sub-$n^{2.5}$ algorithm is known). Consequently, any general cost-matrix algorithm targeting quadratic-in-$n$ runtime $O(n^2 \cdot \operatorname{poly}(1/\delta))$ must tolerate an additive error $\delta > 0$.
+  \item \emph{Why Breaking the $1/\delta$ Barrier Requires Geometry:} Because \cref{thm:lower_bound} simultaneously rules out $O(n^2 / \delta^{p(1-\eps)})$ runtime on general cost matrices, no combinatorial refinement can eliminate the steep polynomial dependence on $1/\delta$ without geometric structure. Accordingly, \cref{sec:fast_solvers} accelerates general solvers via lossless edge pruning and logarithmic outer bisection, whereas breaking the $O(n^2 / \delta^3)$ barrier requires exploiting Euclidean and one-dimensional geometry (\cref{sec:sliced_geometric}).
+\end{enumerate}
+
+\subsection{The Baseline $\delta$-Scaling Framework (\RFixed)}
+\label{subsec:baseline_rpw}
+To achieve near-quadratic runtime with a provable additive error $\delta$, our ICML 2025 work introduced the fixed-grid $\delta$-scaling solver (referred to throughout this report as $\RFixed$). For readers outside combinatorial optimization, $\RFixed$ decouples the nonlinear minimax equilibrium of \cref{def:rpw} into a sequence of integer minimum-cost maximum-flow feasibility checks:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Outer Feasibility Grid ($\mathcal{G}$):} Rather than optimizing $\eps$ and $\sigma$ simultaneously, $\RFixed$ discretizes candidate objective values into a uniform grid $\mathcal{G} = \{g_1, g_2, \dots, g_m\}$ with step size $\delta / 4$, where $g_i = i \cdot \frac{\delta}{4}$ for $1 \le i \le \lceil 4/\delta \rceil$. For a fixed guess $g \in \mathcal{G}$, the condition $\rpwn(\mu, \nu) \le g$ holds if and only if there exists a partial coupling $\sigma$ transporting mass $\alpha \ge 1 - g$ with unscaled $p$-th power cost $w(\sigma) \le g^p$.
+  \item \textbf{Cost Discretization and Flow Reduction:} To test feasibility at guess $g$, we define the cost scaling unit
+  \begin{equation}
+    s_2 := \frac{g^p \delta}{2p}
+  \end{equation}
+  and map every continuous pairwise cost $c(a, b) = \dist(a, b)^p$ to an integer edge weight $\hatc(a, b) := \lceil c(a, b) / s_2 \rceil$. We construct a bipartite flow network between $A$ and $B$ augmented with a dummy vertex $z$ that absorbs up to $g$ units of unmatched mass from $A$ and $B$ at zero cost, and discretize vertex supplies/demands into multiples of $s_1 = \Theta(\delta / n)$.
+  \item \textbf{Gabow--Tarjan $\delta$-Scaling Search:} The inner solver computes an integer partial flow $\hats_g$ using the Gabow--Tarjan bit-scaling algorithm \cite{gabow1989faster}. Unlike standard shortest-path augmentation, Gabow--Tarjan maintains dual vertex potentials $y(v)$ satisfying \emph{$1$-feasibility}---meaning reduced edge costs satisfy $\hatc(a,b) - y(a) + y(b) \ge -1$---and augments flow along admissible paths in $O(1/\delta^2)$ phases per guess. By terminating the inner flow search as soon as the scaled integer cost $\hatw(\hats_g) := \sum_{a,b} \hats_g(a,b)\hatc(a,b)$ exceeds the scaled budget $\lceil g^p / s_2 \rceil = \lceil 2p / \delta \rceil$, $\RFixed$ bounds total work across all $O(1/\delta)$ outer grid guesses.
+\end{enumerate}
+
+\begin{theorem}[$\RFixed$ Complexity and Approximation Guarantee \cite{saarinen2025faster}]
+\label{thm:rpw_fixed}
+Given two $n$-point distributions $(\mu, \nu)$ on a metric space $(\mathcal{X}, \dist)$ with $\dist(a,b) \le 1$, $p \ge 1$, and $\delta \in (0, 1)$, $\RFixed$ outputs an estimate $\widehat{\Pi}_p$ satisfying $\rpwn(\mu, \nu) \le \widehat{\Pi}_p \le \rpwn(\mu, \nu) + \delta$ in $O(p \cdot n^2 / \delta^3)$ time.
+\end{theorem}
+
+\paragraph{Surfacing the Linear-$p$ Dependence.}
+In our ICML 2025 publication, the complexity of \cref{thm:rpw_fixed} was stated as $O(n^2 / \delta^3)$ under the standard assumption $p = O(1)$. Surfacing the explicit linear factor in $p$---yielding $O(p \cdot n^2 / \delta^3)$---is both mathematically justified and structurally illuminating:
+\begin{itemize}[leftmargin=1.5em]
+  \item \emph{Why suppressing $p$ was fair in ICML 2025:} In standard statistical applications, $p \in \{1, 2, 3, 4\}$ is a small constant. Moreover, in the extreme asymptotic regime $p > n^2$, the $L_p$ objective $\big(\sum \sigma(a,b)\dist(a,b)^p\big)^{1/p}$ converges within $O(1/n)$ relative error to the $L_\infty$ bottleneck objective $\max_{\sigma(a,b)>0}\dist(a,b)$, which can be solved in $\tilde{O}(n^{2.5})$ time completely independent of $p$ via threshold bottleneck matching. Hence, $p$ never induces an asymptotic dependence worse than $O(n^2)$ across all meaningful problem regimes.
+  \item \emph{Why surfacing $p$ now is critical:} The linear factor in $p$ arises directly from the integer cost resolution $\lceil g^p / s_2 \rceil = \lceil 2p / \delta \rceil$: larger $p$ sharpens the sensitivity of $c(a,b) = \dist(a,b)^p$ to small perturbations, requiring proportionally finer integer scaling buckets and more augmenting phases. In $\RFixed$, increasing $p$ strictly degrades runtime and risks 64-bit integer overflow once $\hatc(a,b)$ exceeds $2^{63}-1$. In \cref{sec:fast_solvers}, we show that edge-threshold pruning inverts this relationship: because the feasibility cutoff scales as $(g/k)^p$, growing $p$ exponentially shrinks the feasible edge set and turns $p$ from a linear penalty into a dramatic speedup.
+\end{itemize}
+
+\paragraph{Three Operational Bottlenecks of $\RFixed$.}
+While $\RFixed$ achieves the theoretically tight $O(n^2)$ dependence on sample size $n$, empirical profiling exposes three major bottlenecks that motivate \cref{sec:fast_solvers}:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \emph{Dense Graph Materialization:} $\RFixed$ constructs and relaxes all $n^2$ bipartite edges at every outer guess $g_i$, even when $g_i \ll k$ forces the vast majority of edges to violate the budget constraint.
+  \item \emph{Linear Outer Grid Scan:} Stepping sequentially through $\mathcal{G}$ in increments of $\delta / 4$ requires $\Theta(1/\delta)$ full Gabow--Tarjan invocations---typically $40$ to $100$ calls for $\delta = 0.02$---ignoring the monotonicity of the feasibility predicate.
+  \item \emph{64-Bit Integer Register Overflow:} For large $p$ (e.g., $p \ge 16$), $\hatc(a,b) = \lceil 2p \cdot \dist(a,b)^p / (g^p \delta) \rceil$ overflows standard 64-bit signed integers whenever $\dist(a,b)/g$ is moderately large, necessitating arbitrary-precision \texttt{BigInteger} fallback.
+\end{enumerate}

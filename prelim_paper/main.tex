@@ -1,0 +1,44 @@
+\documentclass[11pt]{article}
+\input{macros}
+
+\title{\textbf{Scalable Algorithms and Geometric Extensions for $(p, k)$-Robust Partial Wasserstein Distance}}
+\author{
+  Emma Saarinen \\
+  Department of Computer Science, North Carolina State University \\
+  \small CSC 890 Written Preliminary Examination Report
+}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+% Frontmatter: Abstract + Scope & Authorship Statement
+\input{sections/00_frontmatter}
+
+\tableofcontents
+\clearpage
+
+% Main Body Sections
+\input{sections/01_intro}
+\input{sections/02_preliminaries}
+\input{sections/03_fast_solvers}
+\input{sections/04_sliced_geometric}
+\input{sections/05_experiments}
+
+% Bibliography
+\bibliographystyle{plain}
+\bibliography{references}
+
+% Appendices
+\clearpage
+\appendix
+\input{sections/app_a_linear_p}
+\input{sections/app_b_metric}
+\input{sections/app_c_proofs}
+
+% Canonical Glossary (Floats cleanly at the bottom below Appendices)
+\clearpage
+\input{sections/99_glossary}
+
+\end{document}

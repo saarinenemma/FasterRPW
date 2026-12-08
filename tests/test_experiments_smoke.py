@@ -16,6 +16,8 @@ INTERNAL DEPENDENCIES (Files this file imports/refers to):
 - experiments/plot_all.py
 - experiments/plot_large_n_scaling.py
 - experiments/plot_extended_suites.py
+- experiments/exp_bin_scaling.py
+- experiments/plot_bin_scaling.py
 
 REFERENCED BY (Internal files that import/call/reference this file):
   - CONTRIBUTING.md
@@ -278,6 +280,29 @@ def test_all_experiments_smoke(heap="-Xmx12g"):
             m_extbase.main()
         finally:
             sys.argv = old_argv
+
+        # 8. exp_bin_scaling.py (clamped to first suite, smallest n, largest delta, 1 trial)
+        m_bin = importlib.import_module("exp_bin_scaling")
+        orig_bin = copy.deepcopy(m_bin.SUITES)
+        try:
+            first_bin_suite = next(iter(m_bin.SUITES))
+            m_bin.SUITES[first_bin_suite] = _clamp_suite_cfg(m_bin.SUITES[first_bin_suite])
+            m_bin.SUITES[first_bin_suite]["n_values"] = [100]
+            bin_csv = os.path.join(tmp_dir, "smoke_bin_scaling.csv")
+            old_argv = sys.argv
+            sys.argv = [
+                "exp_bin_scaling.py",
+                "--suite", first_bin_suite,
+                f"--heap={heap}",
+                "--out", bin_csv,
+            ]
+            try:
+                m_bin.main()
+            finally:
+                sys.argv = old_argv
+        finally:
+            m_bin.SUITES.clear()
+            m_bin.SUITES.update(orig_bin)
 
         # 7. Plotting scripts smoke verification (Agg backend, output to tmp_dir)
         os.environ["MPLBACKEND"] = "Agg"

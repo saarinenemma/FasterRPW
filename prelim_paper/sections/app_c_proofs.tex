@@ -1,0 +1,24 @@
+\section{Full Proofs for Lossless Pruning and Tube-Trapping Bisection}
+\label{app:proofs}
+
+\begin{proof}[Proof of \cref{thm:high_p_sparsification}]
+Under uniform weights $s_1 = 1/n$ and $p \ge d \ln n$, the edge-survival threshold in \cref{lem:pruning_threshold} satisfies
+\begin{equation}
+  r_g := n^{1/p} g = \exp\!\left(\frac{\ln n}{p}\right) g \le \exp(1/d) \cdot c_0 n^{-1/d} = c_0 \left(\frac{e}{n}\right)^{1/d}.
+\end{equation}
+Fix any source point $a \in A \subset [0, 1]^d$. The volume of the $d$-dimensional Euclidean ball $B(a, r_g)$ intersected with $[0, 1]^d$ is bounded above by the full ball volume:
+\begin{equation}
+  q_a := \Prb_{b \sim \mathrm{Unif}([0,1]^d)}[\dist(a, b) \le r_g] \le \operatorname{Vol}(B(a, r_g)) = \frac{\pi^{d/2}}{\Gamma(d/2 + 1)} r_g^d \le \frac{\pi^{d/2}}{\Gamma(d/2 + 1)} \cdot \frac{e c_0^d}{n}.
+\end{equation}
+Define $\kappa_d := \frac{\pi^{d/2} e c_0^d}{\Gamma(d/2 + 1)} = O(1)$ for fixed dimension $d$. Because the $n$ target points $B = \{b_1, \dots, b_n\}$ are drawn independently, the degree $D_a := \deg_{G_g}(a) = \sum_{j=1}^n \mathbf{1}\{\dist(a, b_j) \le r_g\}$ is a sum of $n$ independent Bernoulli random variables with $\E[D_a] = n q_a \le \kappa_d$.
+
+By linearity of expectation, $\E[|E_g|] = \sum_{a \in A} \E[D_a] \le \kappa_d n = O(n)$. To establish the high-probability maximum-degree bound, apply the standard multiplicative Chernoff bound $\Prb[D_a \ge (1 + \gamma)\mu_0] \le \exp\!\left(-\frac{\gamma^2 \mu_0}{2 + \gamma}\right)$ with upper mean $\mu_0 := \max\{\kappa_d, 1\}$ and threshold $(1 + \gamma)\mu_0 = C \ln n$ for $C := \max\{6, 2\kappa_d\}$:
+\begin{equation}
+  \Prb[D_a \ge C \ln n] \le \exp\!\left(-\frac{(C \ln n - \mu_0)^2}{C \ln n + \mu_0}\right) \le \exp\!\left(-\frac{C}{2} \ln n\right) \le n^{-3}.
+\end{equation}
+Taking a union bound over all $n$ vertices $a \in A$ yields
+\begin{equation}
+  \Prb\!\left[\max_{a \in A} D_a \ge C \ln n\right] \le n \cdot n^{-3} = n^{-2}.
+\end{equation}
+Hence, with probability at least $1 - n^{-2}$, $|E_g| = \sum_{a \in A} D_a \le C n \ln n = O(n \log n)$. Replacing the $O(n^2)$ edge relaxations per Gabow--Tarjan phase with $O(n \log n)$ edge relaxations reduces the inner solver complexity from $O(p \cdot n^2 / \delta^2)$ to $O(p \cdot n \log n / \delta^2)$.
+\end{proof}

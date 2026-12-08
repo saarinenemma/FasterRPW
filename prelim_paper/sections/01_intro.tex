@@ -1,0 +1,62 @@
+\section{Introduction and Literature Review}
+\label{sec:intro}
+
+\subsection{The Dual Outlier--Complexity Crisis in Optimal Transport}
+Comparing probability distributions, point clouds, and weighted feature sets is a foundational primitive across computer science, underpinning shape registration in computer vision, distributional drift detection in machine learning, point-cloud place recognition in robotics, and generative modeling. Classical $p$-Wasserstein distance ($\wass$) has emerged as the geometric gold standard for these tasks because, unlike bin-by-bin divergences such as Kullback--Leibler divergence or total variation, $\wass$ lifts the underlying metric $\dist(\cdot, \cdot)$ of the sample space directly onto the space of probability measures. Intuitively, $\wass^p(\mu, \nu)$ measures the minimum total work---defined as transported probability mass multiplied by pairwise transport cost $c(a,b) := \dist(a,b)^p$---required to morph a source distribution $\mu$ into a target distribution $\nu$.
+
+Despite its geometric appeal, deploying $\wass$ on real-world data exposes a severe \textbf{dual outlier--complexity crisis}:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Statistical Fragility to Outliers:} Standard $\wass$ enforces \emph{exact mass conservation}---every unit of mass in $\mu$ must be matched to $\nu$. Consequently, $\wass$ has a breakdown point of zero. If even a tiny fraction $\eta > 0$ of points in $\nu$ consists of corrupted sensor measurements (``snow'' noise), background clutter, or unaligned modes at distance $R$ from the support of $\mu$, those points contribute at least $\eta R^p$ to $\wass^p(\mu, \nu)$. For $p \ge 2$ and large $R$, a single stray outlier can dominate the entire transport objective and distort the resulting optimal matching across clean inliers.
+  \item \textbf{Computational and Metric Breakdown of Existing Workarounds:} Exact combinatorial solvers for $\wass$---such as the Hungarian algorithm, Jonker--Volgenant, or minimum-cost flow---require $\tilde{O}(n^3)$ time on general metrics for supports of size $n$, becoming prohibitive beyond a few thousand points. Practitioner workarounds typically sacrifice either metric guarantees or hyperparameter autonomy:
+  \begin{itemize}[leftmargin=1.2em]
+    \item \emph{Entropic regularization} (Sinkhorn--Knopp) accelerates matrix scaling to $O(n^2 / \varepsilon^2)$ time, but blurs transport plans, suffers catastrophic floating-point underflow in the Gibbs kernel $\exp(-c(a,b)/\varepsilon)$ when $p \ge 4$, and violates the triangle inequality---invalidating metric-tree indexing (e.g., Vantage-Point or Cover trees).
+    \item \emph{Fixed-mass Partial Wasserstein} ($\pwass$) transports only a prescribed fraction $\alpha \in [0, 1]$ of total mass, successfully ignoring outliers \emph{only if} the user knows the exact inlier fraction $\alpha = 1 - \eta$ in advance. Underestimating $\alpha$ discards valid data; overestimating $\alpha$ forces outliers into the matching.
+    \item \emph{Cost-clamped or KL-penalized Unbalanced OT} ($\lrobot$, Sinkhorn UOT) relaxes marginal constraints via additive penalties, which breaks $p$-norm homogeneity for $p > 1$ and sacrifices the clean geometric interpretation of $\wass$.
+  \end{itemize}
+\end{enumerate}
+
+\subsection{Taxonomy of Optimal Transport and Robust Variants}
+To situate $(p, k)$-Robust Partial Wasserstein within the broader landscape, we organize existing optimal transport formulations into four methodological families (\cref{tab:ot_taxonomy}):
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Classical and Regularized Wasserstein ($\wass$):} Kantorovich's linear program defines $\wass(\mu, \nu) = \big(\min_{\sigma \in \mathcal{U}_1(\mu, \nu)} \sum_{a,b} \sigma(a,b)\dist(a,b)^p\big)^{1/p}$. While $\wass$ satisfies all metric axioms on measures with finite $p$-th moments, exact computation scales cubically in $n$. Cuturi's entropic regularization \cite{cuturi2013sinkhorn} replaces the exact LP with a strictly convex projection solvable via Sinkhorn iterations, trading exactness and triangle-inequality guarantees for matrix-vector parallelism.
+  \item \textbf{Partial and Unbalanced Optimal Transport:} Caffarelli and McCann \cite{caffarelli2010free} introduced partial optimal transport ($\pwass$), restricting couplings to $\coupl$ for a fixed mass budget $\alpha < 1$. While $\pwass$ avoids transporting distant outliers, it is not a metric across distributions with differing noise levels and requires oracle knowledge of $\alpha$. Chizat et al.\ \cite{chizat2018unbalanced} generalized marginal relaxation via $\varphi$-divergence penalties (Unbalanced OT), while Mukherjee et al.\ ($\lrobot$ \cite{mukherjee2021outlier}) showed that $L_1$-penalized unbalanced transport reduces to classical OT with clamped edge costs $\tilde{c}(a,b) = \min\{\dist(a,b)^p, k^p\}$. However, clamping $p$-th power costs corresponds to an additive rather than minimax trade-off, failing to preserve true $L_p$-Wasserstein metric structure when $p > 1$.
+  \item \textbf{Sliced and One-Dimensional Optimal Transport:} In one dimension ($\mathcal{X} = \R$), $\wass$ reduces to sorting support points and pairing quantiles in $O(n \log n)$ time. Rabin et al.\ \cite{rabin2011wasserstein} and Bonneel et al.\ \cite{bonneel2015sliced} lifted this efficiency to $\R^d$ via the Sliced Wasserstein distance ($\mathrm{SW}_p$), averaging 1D Wasserstein distances across random projections $\theta \in \sphere$. Although $\mathrm{SW}_p$ scales linearly in dimension $d$ and near-linearly in $n$, it inherits $\wass$'s zero breakdown point: outliers projected onto $\theta$ still force high-cost quantile shifts.
+  \item \textbf{$(p, k)$-Robust Partial Wasserstein ($\rpw$):} Raghvendra, Shirzadian, and Zhang \cite{raghvendra2024new} resolved the tension between metric validity and outlier rejection by introducing $(p, k)$-RPW:
+  \begin{equation}
+    \rpw(\mu, \nu) := \inf_{\eps \in [0, 1]} \max\Big\{ k\eps,\; W_{p, 1-\eps}(\mu, \nu) \Big\}.
+  \end{equation}
+  Here, discarding a mass fraction $\eps = 1 - \alpha$ incurs a linear penalty $k\eps$, balanced in minimax equilibrium against the $p$-Wasserstein cost $W_{p, 1-\eps}$ of the transported $(1-\eps)$ mass. Crucially, $\rpw$ is a \emph{true metric} for every $p \ge 1$ and $k > 0$, requires no prior knowledge of the outlier fraction $\eta$, and admits a transparent geometric interpretation: $k$ acts as a maximum characteristic distance scale beyond which mass is treated as anomalous.
+\end{itemize}
+
+\begin{table}[t]
+  \centering
+  \caption{Structural and algorithmic comparison of $(p,k)$-RPW against classical, regularized, partial, unbalanced, and sliced optimal transport formulations.}
+  \label{tab:ot_taxonomy}
+  \small
+  \resizebox{\textwidth}{!}{%
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l l c c c l@{}}
+    \toprule
+    \textbf{Method} & \textbf{Outlier Mechanism} & \textbf{Known $\alpha$?} & \textbf{True Metric?} & \textbf{High-$p$ Stable?} & \textbf{General Time} \\
+    \midrule
+    Exact $\wass$ & None (exact conservation) & No & Yes & Yes (LP / Flow) & $\tilde{O}(n^3)$ \\
+    Sinkhorn OT / UOT & Entropic / KL penalty & No & No & Poor ($\exp$ underflow) & $O(n^2 / \varepsilon^2)$ \\
+    Fixed-$\alpha$ $\pwass$ & Hard mass cap $\alpha \in (0,1)$ & \textbf{Yes} & No & Yes & $\tilde{O}(n^3)$ \\
+    $\lrobot$ & Clamped cost $\min\{\dist^p, k^p\}$ & No & Only $p=1$ & Yes & $\tilde{O}(n^3)$ \\
+    Sliced $\wass$ ($\mathrm{SW}_p$) & None (1D quantiles) & No & Yes & Yes & $O(L n \log n + L d n)$ \\
+    \textbf{$(p,k)$-RPW ($\rpw$)} & \textbf{Minimax $\max\{k\eps, W_{p,1-\eps}\}$} & \textbf{No} & \textbf{Yes} & \textbf{Yes (\texttt{BigInt})} & \textbf{$O(p \cdot n^2 / \delta^3)$} \\
+    \bottomrule
+  \end{tabular}
+}
+}
+\end{table}
+
+\subsection{Summary of Contributions and Report Roadmap}
+While $\rpw$ provides an ideal metric formulation, achieving practical scalability on large point clouds, high cost exponents $p$, and high-dimensional data requires bridging significant algorithmic and theoretical gaps. This report presents four primary contributions:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Exact-Equivalent Edge Pruning and Tube-Trapping Bisection (\cref{sec:fast_solvers}):} We introduce $\RPruned$, which exploits dual-feasibility bounds to discard provably suboptimal edges prior to flow construction while preserving exact numerical equivalence to $\RFixed$. We prove that for high cost exponents ($p \ge d \ln n$), pruning reduces the expected graph to $O(n \log n)$ edges with high probability---inverting $p$ from a linear runtime penalty into an algorithmic speedup. We further introduce $\RBin$, replacing the $O(1/\delta)$ linear grid scan with an $O(\log(1/\delta))$ tube-trapping bisection over approximate flow oracles.
+  \item \textbf{Sliced $(p,k)$-RPW ($\srpw$) (\cref{sec:sliced_geometric}):} Assuming a sub-quadratic 1D $(p,k)$-RPW oracle, we lift $\rpw$ to $\R^d$ via Radon projections onto $\sphere$. We prove measurability and $(1/k)$-Lipschitz continuity of slice projections, establish all metric axioms on finitely supported measures, and derive non-asymptotic outlier stability and Hoeffding sample-complexity bounds.
+  \item \textbf{Geometric Discretization and 1D Structural Theory (\cref{sec:sliced_geometric}):} To accelerate geometric instances without sacrificing approximation guarantees, we prove that relaxing Gabow--Tarjan feasibility from $1$-feasible to $2$-feasible potentials halves the grid resolution while preserving the $O(\delta)$ guarantee. In one dimension, we establish Karamata shortcutting and interval-decomposition invariants for $p \ge 2$, laying the structural foundation for sub-quadratic 1D solvers.
+  \item \textbf{Empirical Evaluation and Future Research Program (\cref{sec:experiments}):} Using a reproducible 64-bit/\texttt{BigInteger} Java--Python solver suite, we benchmark scaling across $p \in [2, 32]$, ambient dimension $d \in [2, 128]$, sample sizes up to $n = 10{,}000$, outlier penalty sensitivity $k$, and external baselines ($\lrobot$, Sinkhorn UOT), concluding with a concrete dissertation roadmap.
+\end{enumerate}

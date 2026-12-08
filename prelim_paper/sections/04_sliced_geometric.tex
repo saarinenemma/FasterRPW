@@ -1,0 +1,218 @@
+\section{Sliced and Geometric Structure of $(p,k)$-RPW}
+\label{sec:sliced_geometric}
+
+The conditional lower bound in \cref{thm:lower_bound} establishes that beating the $O(n^2 \cdot \operatorname{poly}(1/\delta))$ barrier requires moving beyond unstructured cost matrices to exploit Euclidean and one-dimensional geometry. In this section, we advance this program along three complementary directions: (i) lifting one-dimensional $(p,k)$-RPW to $\R^d$ via Radon projections ($\srpw$) with full metric and outlier-stability guarantees (\cref{subsec:srpw}), (ii) relaxing Gabow--Tarjan dual potentials to $2$-feasible Euclidean grids using exact monotone dual invariants (\cref{subsec:two_feasible}), and (iii) establishing one-dimensional Karamata uncrossing and interval-decomposition invariants for $p \ge 2$ (\cref{subsec:karamata_1d}).
+
+\subsection{Sliced $(p,k)$-RPW ($\srpw$): Metric Axioms and Outlier Stability}
+\label{subsec:srpw}
+
+Classical Sliced Wasserstein distance ($\mathrm{SW}_p$) \cite{rabin2011wasserstein,bonneel2015sliced} circumvents high-dimensional OT bottlenecks by averaging one-dimensional $p$-Wasserstein distances across random projections $\theta \in \sphere$, where $\sphere := \{\theta \in \R^d : \|\theta\|_2 = 1\}$ denotes the unit sphere equipped with the normalized uniform surface probability measure $\sigma_{d-1}$ ($\sigma_{d-1}(\sphere) = 1$, with $\sigma_0 = \frac{1}{2}(\delta_{-1} + \delta_{+1})$ for $d = 1$). However, $\mathrm{SW}_p$ inherits $\wass$'s zero breakdown point: a single outlier at distance $R$ projects to an extreme coordinate along almost every direction $\theta \in \sphere$, inflating $\mathrm{SW}_p$ without bound.
+
+To combine linear-in-$d$ projection scalability with bounded outlier sensitivity, we define the \textbf{Sliced $(p,k)$-Robust Partial Wasserstein} distance. For any direction $\theta \in \sphere$, let $\pi_\theta : \R^d \to \R$ denote the linear projection $\pi_\theta(x) := \langle \theta, x \rangle$, and let $\radon \mu := (\pi_\theta)_\# \mu = \sum_{a \in A} \mu(a)\delta_{\langle \theta, a \rangle}$ denote the one-dimensional Radon pushforward of $\mu$ onto $(\R, |\cdot|)$.
+
+\begin{definition}[Sliced $(p,k)$-Robust Partial Wasserstein]
+\label{def:srpw}
+Given two discrete probability distributions $\mu, \nu$ supported on finite subsets $A, B \subset \R^d$, cost exponent $p \ge 1$, and outlier penalty scale $k > 0$, the Sliced $(p,k)$-RPW distance is
+\begin{equation}
+  \srpw(\mu, \nu) := \int_{\sphere} \rpw(\radon \mu, \radon \nu)\, d\sigma_{d-1}(\theta).
+  \label{eq:srpw_def}
+\end{equation}
+Given $L$ i.i.d.\ uniform directions $\theta_1, \dots, \theta_L \sim \sigma_{d-1}$, its Monte Carlo estimator is
+\begin{equation}
+  \widehat{\mathrm{SRPW}}_{p,k,L}(\mu, \nu) := \frac{1}{L} \sum_{\ell=1}^{L} \rpw(\mathcal{R}_{\theta_\ell} \mu, \mathcal{R}_{\theta_\ell} \nu).
+\end{equation}
+\end{definition}
+
+We first verify that the slice integrand in \eqref{eq:srpw_def} is Lipschitz continuous on $\sphere$ (and therefore measurable and integrable), before proving that $\srpw$ is a genuine metric on finitely supported measures.
+
+\begin{lemma}[Slice Lipschitz Continuity and Boundedness]
+\label{lem:srpw_continuity}
+Let $\mu, \nu$ be supported on finite sets $A, B \subset \R^d$, and let $D_{\max} := \max_{a \in A, b \in B} \|a - b\|_2$. Then the slice map $f(\theta) := \rpw(\radon \mu, \radon \nu)$ satisfies $0 \le f(\theta) \le k$ for all $\theta \in \sphere$ and is $D_{\max}$-Lipschitz continuous on $\sphere$:
+\begin{equation}
+  \big|\rpw(\radon \mu, \radon \nu) - \rpw(\mathcal{R}_{\theta'} \mu, \mathcal{R}_{\theta'} \nu)\big| \le D_{\max} \|\theta - \theta'\|_2 \qquad \forall \theta, \theta' \in \sphere.
+\end{equation}
+(In normalized $(p,1)$-RPW units under \cref{lem:unit_reduction}, $\rpwn(\radon\mu, \radon\nu)$ is $(D_{\max}/k)$-Lipschitz.)
+\end{lemma}
+
+\begin{proof}
+Choosing $\eps = 1$ ($\alpha = 0$) in \cref{def:rpw} gives $0 \le \rpw(\radon \mu, \radon \nu) \le k \cdot 1 = k$ for every $\theta \in \sphere$. Fix $\theta, \theta' \in \sphere$, and let $(\eps', \tilde{\sigma}')$ achieve the infimum for $\rpw(\mathcal{R}_{\theta'} \mu, \mathcal{R}_{\theta'} \nu)$ with $\tilde{\sigma}' \in \mathcal{U}_{1-\eps'}(\mathcal{R}_{\theta'}\mu, \mathcal{R}_{\theta'}\nu)$. Disintegrating $\tilde{\sigma}'$ onto $A \times B$ via
+\begin{equation}
+  \sigma'(a, b) := \tilde{\sigma}'(\pi_{\theta'}(a), \pi_{\theta'}(b)) \cdot \frac{\mu(a)}{(\mathcal{R}_{\theta'}\mu)(\{\pi_{\theta'}(a)\})} \cdot \frac{\nu(b)}{(\mathcal{R}_{\theta'}\nu)(\{\pi_{\theta'}(b)\})}
+\end{equation}
+(for points with positive projected mass, and $0$ otherwise) yields a valid partial coupling $\sigma' \in \mathcal{U}_{1-\eps'}(\mu, \nu)$ whose pushforward $(\pi_{\theta} \times \pi_{\theta})_\# \sigma'$ belongs to $\mathcal{U}_{1-\eps'}(\radon\mu, \radon\nu)$ while satisfying $(\pi_{\theta'} \times \pi_{\theta'})_\# \sigma' = \tilde{\sigma}'$. By the reverse triangle inequality and Cauchy--Schwarz, for every $(a,b) \in A \times B$:
+\begin{equation}
+  \big|\langle \theta, a - b \rangle\big| \le \big|\langle \theta', a - b \rangle\big| + \big|\langle \theta - \theta', a - b \rangle\big| \le \big|\langle \theta', a - b \rangle\big| + D_{\max} \|\theta - \theta'\|_2.
+\end{equation}
+Applying Minkowski's inequality with respect to the non-negative measure $\sigma'$ on $A \times B$ yields
+\begin{align}
+  W_{p, 1-\eps'}(\radon \mu, \radon \nu)
+  &\le \left(\sum_{(a,b) \in A \times B} \sigma'(a,b)\, \big|\langle \theta, a - b \rangle\big|^p \right)^{1/p} \nonumber \\
+  &\le \left(\sum_{(a,b) \in A \times B} \sigma'(a,b)\, \big|\langle \theta', a - b \rangle\big|^p \right)^{1/p}
+     + \left(\sum_{(a,b) \in A \times B} \sigma'(a,b)\, \big(D_{\max}\|\theta - \theta'\|_2\big)^p \right)^{1/p} \nonumber \\
+  &= W_{p, 1-\eps'}(\mathcal{R}_{\theta'} \mu, \mathcal{R}_{\theta'} \nu) + (1 - \eps')^{1/p} D_{\max} \|\theta - \theta'\|_2
+   \le W_{p, 1-\eps'}(\mathcal{R}_{\theta'} \mu, \mathcal{R}_{\theta'} \nu) + D_{\max} \|\theta - \theta'\|_2.
+\end{align}
+Taking the maximum with $k\eps'$ and infimizing over $\eps \in [0, 1]$ gives $\rpw(\radon \mu, \radon \nu) \le \rpw(\mathcal{R}_{\theta'} \mu, \mathcal{R}_{\theta'} \nu) + D_{\max}\|\theta - \theta'\|_2$. Reversing the roles of $\theta$ and $\theta'$ completes the proof.
+\end{proof}
+
+\begin{theorem}[Metric Axioms of $\srpw$ on Finitely Supported Measures]
+\label{thm:srpw_metric}
+For every $p \ge 1$ and $k > 0$, $\srpw$ defines a true metric on the space of finitely supported probability measures on $\R^d$:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Non-negativity and Symmetry:} $\srpw(\mu, \nu) \ge 0$ and $\srpw(\mu, \nu) = \srpw(\nu, \mu)$.
+  \item \textbf{Identity of Indiscernibles:} $\srpw(\mu, \nu) = 0$ if and only if $\mu = \nu$.
+  \item \textbf{Triangle Inequality:} $\srpw(\mu, \rho) \le \srpw(\mu, \nu) + \srpw(\nu, \rho)$ for all finitely supported $\mu, \nu, \rho$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+By Raghvendra et al.\ \cite{raghvendra2024new}, $\rpw$ is a metric on one-dimensional probability measures for every $p \ge 1$ and $k > 0$. Non-negativity, symmetry, and the triangle inequality for $\srpw$ follow immediately by integrating the corresponding pointwise relations for $\rpw(\radon \mu, \radon \nu)$ against the probability measure $\sigma_{d-1}$ on $\sphere$.
+
+For identity of indiscernibles, if $\mu = \nu$ then $\radon \mu = \radon \nu$ for all $\theta \in \sphere$, so $\srpw(\mu, \nu) = 0$. Conversely, suppose $\srpw(\mu, \nu) = 0$. If $d = 1$, $\mathbb{S}^0 = \{-1, +1\}$ with $\sigma_0(\{+1\}) = \sigma_0(\{-1\}) = 1/2$, so $\rpw(\mathcal{R}_{+1}\mu, \mathcal{R}_{+1}\nu) = 0$, giving $\mu = \nu$ directly. For $d \ge 2$, because $\theta \mapsto \rpw(\radon \mu, \radon \nu)$ is non-negative and continuous on $\sphere$ (\cref{lem:srpw_continuity}), and $\sigma_{d-1}$ assigns strictly positive measure to every non-empty open spherical cap, we must have $\rpw(\radon \mu, \radon \nu) = 0$ for \emph{all} $\theta \in \sphere$. Since $\rpw$ is a metric in one dimension, $\radon \mu = \radon \nu$ for every $\theta \in \sphere$. Let $S := \operatorname{supp}(\mu) \cup \operatorname{supp}(\nu) \subset \R^d$ ($|S| \le 2n$). For each pair of distinct points $x \neq y$ in $S$, the orthogonal hyperplane $H_{x,y} := \{\theta \in \sphere : \langle \theta, x - y \rangle = 0\}$ is a great subsphere of $\sigma_{d-1}$-measure zero. Since $S$ is finite, $\bigcup_{x \neq y \in S} H_{x,y}$ has measure zero, so there exists $\theta_0 \in \sphere$ such that $\langle \theta_0, x \rangle \neq \langle \theta_0, y \rangle$ for all distinct $x, y \in S$. Thus $\pi_{\theta_0}$ is injective on $S$, and $\mathcal{R}_{\theta_0}\mu = \mathcal{R}_{\theta_0}\nu$ implies $\mu(\{x\}) = (\mathcal{R}_{\theta_0}\mu)(\{\langle \theta_0, x\rangle\}) = (\mathcal{R}_{\theta_0}\nu)(\{\langle \theta_0, x\rangle\}) = \nu(\{x\})$ for every $x \in S$, yielding $\mu = \nu$.
+\end{proof}
+
+\begin{theorem}[Outlier Contamination Stability and Hoeffding Sample Complexity]
+\label{thm:srpw_robustness}
+Let $\mu, \nu_{\mathrm{in}}, \nu_{\mathrm{out}}$ be finitely supported probability measures on $\R^d$, and form the $\eta$-contaminated target distribution $\nu := (1 - \eta)\nu_{\mathrm{in}} + \eta\nu_{\mathrm{out}}$ for any outlier fraction $\eta \in [0, 1)$. Then:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Unbounded-Norm Outlier Stability:} Regardless of the spatial norm or location of $\nu_{\mathrm{out}}$,
+  \begin{equation}
+    \big|\srpw(\mu, \nu) - \srpw(\mu, \nu_{\mathrm{in}})\big| \le \srpw(\nu_{\mathrm{in}}, \nu) \le k\eta.
+    \label{eq:srpw_outlier_bound}
+  \end{equation}
+  \item \textbf{Dimension-Free Monte Carlo Concentration:} For any error tolerance $\tau > 0$ and failure probability $\beta \in (0, 1)$, drawing $L \ge \left\lceil \frac{k^2}{2\tau^2} \ln(2/\beta) \right\rceil$ i.i.d.\ uniform directions $\theta_1, \dots, \theta_L \sim \sigma_{d-1}$ guarantees
+  \begin{equation}
+    \Prb\!\left(\big|\widehat{\mathrm{SRPW}}_{p,k,L}(\mu, \nu) - \srpw(\mu, \nu)\big| \ge \tau\right) \le \beta.
+    \label{eq:srpw_hoeffding}
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For part (1), fix any $\theta \in \sphere$ and construct a partial coupling $\sigma_{\mathrm{clean}} \in \mathcal{U}_{1-\eta}(\radon \nu_{\mathrm{in}}, \radon \nu)$ by pairing the $(1-\eta)$ inlier component $(1-\eta)\radon\nu_{\mathrm{in}}$ identically with itself along the diagonal (incurring zero transport cost, $w(\sigma_{\mathrm{clean}}) = 0$) while discarding the remaining $\eta$ mass of $\radon\nu_{\mathrm{out}}$. Evaluating \cref{def:rpw} at $\eps = \eta$ gives $\rpw(\radon \nu_{\mathrm{in}}, \radon \nu) \le \max\{k\eta, 0\} = k\eta$. Integrating over $\theta \in \sphere$ yields $\srpw(\nu_{\mathrm{in}}, \nu) \le k\eta$, and applying the reverse triangle inequality of \cref{thm:srpw_metric} gives $|\srpw(\mu, \nu) - \srpw(\mu, \nu_{\mathrm{in}})| \le \srpw(\nu_{\mathrm{in}}, \nu) \le k\eta$.
+
+For part (2), let $X_\ell := \rpw(\mathcal{R}_{\theta_\ell}\mu, \mathcal{R}_{\theta_\ell}\nu)$ for $\ell = 1, \dots, L$. Since $\theta_1, \dots, \theta_L \stackrel{\text{i.i.d.}}{\sim} \sigma_{d-1}$, the variables $X_1, \dots, X_L$ are independent with common expectation $\E[X_\ell] = \srpw(\mu, \nu)$ and bounded support $X_\ell \in [0, k]$ by \cref{lem:srpw_continuity}. Note that while $L$ is independent of $d$ for a fixed additive tolerance $\tau$ in units of $k$, on isotropic point clouds of unit diameter in $\R^d$ the projected scale $\srpw(\mu, \nu)$ contracts as $\Theta(1/\sqrt{d})$; maintaining fixed \emph{relative} precision $\tau \propto 1/\sqrt{d}$ therefore requires $L = \Theta(d \log(1/\beta))$ slices. Applying Hoeffding's inequality directly yields
+\begin{equation}
+  \Prb\!\left(\left|\frac{1}{L}\sum_{\ell=1}^L X_\ell - \srpw(\mu, \nu)\right| \ge \tau\right) \le 2\exp\!\left(-\frac{2 L \tau^2}{k^2}\right) \le \beta
+\end{equation}
+whenever $L \ge \left\lceil \frac{k^2}{2\tau^2} \ln(2/\beta) \right\rceil$.
+\end{proof}
+
+\begin{proposition}[Computational Complexity of $\widehat{\mathrm{SRPW}}_{p,k,L}$]
+\label{prop:srpw_runtime}
+Given an oracle solving one-dimensional $(p,k)$-RPW on $n$-point distributions in time $T_{\mathrm{1D}}(n)$, computing the $L$-slice estimator $\widehat{\mathrm{SRPW}}_{p,k,L}(\mu, \nu)$ on $n$-point distributions in $\R^d$ requires $O(L \cdot d n + L \cdot T_{\mathrm{1D}}(n))$ time.
+\end{proposition}
+
+\begin{proof}
+For each of the $L$ sampled directions $\theta_\ell \in \sphere$, computing the scalar inner products $\langle \theta_\ell, a \rangle$ for all $a \in A$ and $\langle \theta_\ell, b \rangle$ for all $b \in B$ requires $2 n d = O(d n)$ arithmetic operations. Invoking the one-dimensional $(p,k)$-RPW oracle on the resulting one-dimensional pushforwards $\mathcal{R}_{\theta_\ell}\mu$ and $\mathcal{R}_{\theta_\ell}\nu$ takes $T_{\mathrm{1D}}(n)$ time, and averaging the $L$ scalar outputs takes $O(L)$ time, yielding $O(L \cdot d n + L \cdot T_{\mathrm{1D}}(n))$ total runtime.
+\end{proof}
+
+\subsection{$2$-Feasible Euclidean Discretization}
+\label{subsec:two_feasible}
+
+In general finite metric spaces, the Gabow--Tarjan subroutine of \cref{subsec:baseline_rpw} maintains \emph{$1$-feasible} integer dual potentials $\{y_v\}_{v \in A \cup B}$ satisfying $y_a + y_b \le \hatc(a,b) + 1$ for all $(a,b) \in A \times B$ and $y_a + y_b \ge \hatc(a,b)$ on all positive-flow edges, together with the partial-matching free-vertex dual invariants:
+\begin{enumerate}[leftmargin=1.5em]
+  \item Every $a \in A$ satisfies $y_a \le 0$, with $y_a = 0$ whenever $a$ has strictly positive residual demand.
+  \item Every $b \in B$ satisfies $y_b \le Y_{\mathrm{free}}^B := \max_{b' \in B} y_{b'}$, with $y_b = Y_{\mathrm{free}}^B$ whenever $b$ has strictly positive residual supply (and $Y_{\mathrm{free}}^B = 0$ if all supplies are saturated).
+\end{enumerate}
+When $A, B \subset \R^d$ reside in low-dimensional Euclidean space, hierarchical spatial decompositions (such as compressed quadtrees or well-separated pair decompositions \cite{callahan1995decomposition}) approximate pairwise distances in sub-quadratic time by introducing a bounded $+1$ rounding slack on discrete dual potentials---relaxing $1$-feasibility to \emph{$2$-feasibility}.
+
+\begin{definition}[$r$-Feasible Gabow--Tarjan Partial Transport Plan]
+\label{def:r_feasible}
+Given scaled integer supplies $\{S_b\}_{b \in B}$, demands $\{D_a\}_{a \in A}$ with $\sum_b S_b = \sum_a D_a = s_1$, integer edge weights $\hatc : A \times B \to \N$, and slack parameter $r \in \N$, an integer partial flow $\hat{f} : A \times B \to \N$ respecting supplies and demands is \emph{$r$-feasible} if there exist dual potentials $y : A \cup B \to \Z$ and a free-supply level $Y_{\mathrm{free}}^B \ge 0$ such that:
+\begin{enumerate}[leftmargin=1.5em]
+  \item $y_a + y_b \le \hatc(a,b) + r$ for every $(a,b) \in A \times B$,
+  \item $y_a + y_b \ge \hatc(a,b)$ for every $(a,b) \in A \times B$ with $\hat{f}(a,b) > 0$,
+  \item $y_a \le 0$ for all $a \in A$, with $y_a = 0$ whenever $\hat{f}_a := \sum_{b \in B} \hat{f}(a,b) < D_a$, and
+  \item $y_b \le Y_{\mathrm{free}}^B$ for all $b \in B$, with $y_b = Y_{\mathrm{free}}^B$ whenever $\hat{f}_b := \sum_{a \in A} \hat{f}(a,b) < S_b$.
+\end{enumerate}
+\end{definition}
+
+We prove that halving the cost-scaling quantum from $s_2 = \frac{g^p \delta}{2p}$ to $s_2' := \frac{g^p \delta}{4p}$ absorbs the extra dual slack of $r = 2$ without increasing the asymptotic runtime complexity.
+
+\begin{theorem}[$2$-Feasible Euclidean Discretization Guarantee]
+\label{thm:two_feasible}
+Let $A, B \subset \R^d$ with normalized pairwise distances $\dist(a,b) \le 1$, fix candidate guess $g \in (0, 1]$, and set the discretized mass unit $s_1 = \frac{2pn}{\delta}$ and halved cost unit $s_2' := \frac{g^p \delta}{4p}$ with $\hatc(a,b) := \lceil c(a,b) / s_2' \rceil$. Any $2$-feasible integer flow $\hat{f}$ (\cref{def:r_feasible}) transporting total scaled mass $F \in \{1, \dots, s_1\}$ satisfies
+\begin{equation}
+  w(\sigma)^{1/p} \le \max\big\{g,\; W_{p, F/s_1}(\mu, \nu)\big\} + \delta,
+  \label{eq:two_feasible_bound}
+\end{equation}
+where $\sigma = \hat{f}/s_1 \in \mathcal{U}_{F/s_1}(\mu, \nu)$.
+\end{theorem}
+
+\begin{proof}
+Let $\hat{f}^*$ be an optimal integer flow of the same total scaled mass $\sum_{a,b} \hat{f}^*(a,b) = F \le s_1$ minimizing the unscaled cost $w(\sigma^*)$ where $\sigma^* = \hat{f}^*/s_1$, and denote its vertex marginals by $\hat{f}^*_a := \sum_b \hat{f}^*(a,b) \le D_a$ and $\hat{f}^*_b := \sum_a \hat{f}^*(a,b) \le S_b$.
+
+We verify that $\sum_{a \in A} y_a (\hat{f}_a - \hat{f}^*_a) \le 0$ and $\sum_{b \in B} y_b (\hat{f}_b - \hat{f}^*_b) \le 0$:
+\begin{itemize}[leftmargin=1.5em]
+  \item For each $a \in A$: if $\hat{f}_a < D_a$, condition (3) gives $y_a = 0$; if $\hat{f}_a = D_a$, then $\hat{f}_a - \hat{f}^*_a = D_a - \hat{f}^*_a \ge 0$ while $y_a \le 0$. Thus $y_a(\hat{f}_a - \hat{f}^*_a) \le 0$ termwise for every $a \in A$.
+  \item For each $b \in B$: if $\hat{f}_b < S_b$, condition (4) gives $y_b - Y_{\mathrm{free}}^B = 0$; if $\hat{f}_b = S_b$, then $\hat{f}_b - \hat{f}^*_b = S_b - \hat{f}^*_b \ge 0$ while $y_b - Y_{\mathrm{free}}^B \le 0$. Thus $(y_b - Y_{\mathrm{free}}^B)(\hat{f}_b - \hat{f}^*_b) \le 0$ termwise for every $b \in B$. Summing over $b \in B$ and using $\sum_{b \in B} (\hat{f}_b - \hat{f}^*_b) = F - F = 0$ gives
+  \begin{equation}
+    \sum_{b \in B} y_b(\hat{f}_b - \hat{f}^*_b) = \sum_{b \in B} (y_b - Y_{\mathrm{free}}^B)(\hat{f}_b - \hat{f}^*_b) + Y_{\mathrm{free}}^B \sum_{b \in B}(\hat{f}_b - \hat{f}^*_b) \le 0.
+  \end{equation}
+\end{itemize}
+Combining conditions (2) and (1) of \cref{def:r_feasible} with these two marginal bounds yields
+\begin{align}
+  \sum_{(a,b) \in A \times B} \hat{f}(a,b)\,\hatc(a,b)
+  &\le \sum_{(a,b) \in A \times B} \hat{f}(a,b)\,(y_a + y_b) \nonumber \\
+  &= \sum_{a \in A} y_a \hat{f}_a + \sum_{b \in B} y_b \hat{f}_b
+   \le \sum_{a \in A} y_a \hat{f}^*_a + \sum_{b \in B} y_b \hat{f}^*_b \nonumber \\
+  &= \sum_{(a,b) \in A \times B} \hat{f}^*(a,b)\,(y_a + y_b)
+   \le \sum_{(a,b) \in A \times B} \hat{f}^*(a,b)\,\hatc(a,b) + 2 F
+   \le \sum_{(a,b) \in A \times B} \hat{f}^*(a,b)\,\hatc(a,b) + 2 s_1.
+\end{align}
+Using $c(a,b) \le s_2'\,\hatc(a,b)$ on the left and $\hatc(a,b) < c(a,b)/s_2' + 1$ on the right, multiplying through by $s_2'/s_1$ yields
+\begin{equation}
+  w(\sigma)
+  = \frac{1}{s_1}\sum_{(a,b)} \hat{f}(a,b)\,c(a,b)
+  \le \frac{s_2'}{s_1}\sum_{(a,b)} \hat{f}^*(a,b)\!\left(\frac{c(a,b)}{s_2'} + 1\right) + 2 s_2'
+  \le w(\sigma^*) + 3 s_2'.
+\end{equation}
+Substituting $s_2' = \frac{g^p \delta}{4p}$ gives $3 s_2' = \frac{3 g^p \delta}{4p} \le \frac{g^p \delta}{p}$ for all $p \ge 1$. Let $M := \max\{g, W_{p, F/s_1}(\mu, \nu)\} \ge g$. Taking $1/p$-th roots and applying Bernoulli's inequality $(1 + x)^{1/p} \le 1 + x/p$ for $x \ge 0$ gives
+\begin{equation}
+  w(\sigma)^{1/p}
+  \le \left(M^p + \frac{g^p \delta}{p}\right)^{1/p}
+  \le M \left(1 + \frac{\delta}{p}\right)^{1/p}
+  \le M \left(1 + \frac{\delta}{p^2}\right)
+  \le M + \delta,
+\end{equation}
+since $M \le 1$ and $p \ge 1$.
+\end{proof}
+
+\subsection{One-Dimensional Karamata Uncrossing and Interval Decomposition}
+\label{subsec:karamata_1d}
+
+To achieve near-linear-in-$n$ slice evaluation inside $\widehat{\mathrm{SRPW}}_{p,k,L}$ (\cref{prop:srpw_runtime}), we analyze the combinatorial structure of exact one-dimensional $(p,k)$-RPW for convex power exponents $p \ge 2$. Unlike classical one-dimensional $W_p$ ($k = \infty$)---where the monotone quantile sorting bijection is globally optimal---one-dimensional $\rpw$ must simultaneously choose \emph{which} subset of mass $\alpha = 1 - \eps$ to transport and \emph{how} to match it.
+
+For clarity of exposition, consider uniform distributions $\mu, \nu$ supported on sorted point sets $A = \{a_1 < a_2 < \dots < a_n\} \subset \R$ and $B = \{b_1 < b_2 < \dots < b_n\} \subset \R$ (general discrete weights reduce to this case via mass splitting).
+
+\begin{lemma}[Karamata Uncrossing on Selected Subsets]
+\label{lem:1d_noncrossing}
+Fix any integer cardinality $m \in \{1, \dots, n\}$ and any selected subsets $A' = \{a_{i_1} < \dots < a_{i_m}\} \subseteq A$ and $B' = \{b_{j_1} < \dots < b_{j_m}\} \subseteq B$. For any bijection $\pi : A' \to B'$ with an inversion $a < a'$ and $\pi(a) = b' > b = \pi(a')$, replacing $(a, b')$ and $(a', b)$ with $(a, b)$ and $(a', b')$ produces a displacement pair $(|a - b|, |a' - b'|)$ weakly majorized by $(|a - b'|, |a' - b|)$. By Karamata's majorization inequality applied to $\phi(u) = u^p$ ($p > 1$), uncrossing strictly reduces transport cost, so the unique optimal plan between $A'$ and $B'$ is the monotone bijection $\pi^*(a_{i_r}) = b_{j_r}$ ($r = 1, \dots, m$).
+\end{lemma}
+
+\begin{proof}
+Let $d_{\times} := (\max\{|a - b'|, |a' - b|\},\, \min\{|a - b'|, |a' - b|\})$ and $d_{\parallel} := (\max\{|a - b|, |a' - b'|\},\, \min\{|a - b|, |a' - b'|\})$ denote the sorted displacement pairs before and after uncrossing, where $a < a'$ and $b < b'$. Across all six relative orderings of $\{a, a', b, b'\}$, elementary interval arithmetic verifies both $\max\{|a - b'|, |a' - b|\} > \max\{|a - b|, |a' - b'|\}$ and $|a - b'| + |a' - b| \ge |a - b| + |a' - b'|$. Hence $d_{\times}$ strictly weakly submajorizes $d_{\parallel}$. Because $\phi(u) = u^p$ is strictly convex and strictly increasing on $[0, \infty)$ for $p > 1$, Karamata's majorization inequality yields $|a - b|^p + |a' - b'|^p < |a - b'|^p + |a' - b|^p$. Repeating until zero inversions remain yields $\pi^*$.
+\end{proof}
+
+When $p \ge 2$, combining \cref{lem:1d_noncrossing} with no-straddling swaps decomposes every optimal 1D partial matching into contiguous balanced intervals separated by rejected outlier gaps.
+
+\begin{theorem}[No-Straddling and Contiguous Interval Decomposition for $p \ge 2$]
+\label{thm:karamata_intervals}
+Let $A, B \subset \R$ be finite point sets of size $n$ with uniform weights $1/n$, and let $p > 1$ and $k > 0$ (our primary target regime being $p \ge 2$). In any optimal $(p,k)$-RPW partial matching $M^* \subset A \times B$ of cardinality $m$:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{No-Straddling Invariant:} No matched pair $(a, b) \in M^*$ strictly encloses an unmatched point; that is, the open interval $(\min\{a,b\}, \max\{a,b\})$ contains zero points of $(A \setminus A') \cup (B \setminus B')$, where $A', B'$ denote the matched subsets.
+  \item \textbf{Alternating Interval Decomposition:} Partitioning $\R \setminus \big((A \setminus A') \cup (B \setminus B')\big)$ into open intervals $I_1, \dots, I_h \subset \R$ decomposes $M^*$ into disjoint contiguous blocks such that within each interval $I_r$, $|A \cap I_r| = |B \cap I_r|$ and $M^* \cap (I_r \times I_r)$ is the exact monotone bijection between $A \cap I_r$ and $B \cap I_r$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For (1), suppose toward a contradiction that $(a, b) \in M^*$ with $a < b$ (the case $b < a$ is symmetric) and there exists an unmatched source point $a' \in A \setminus A'$ satisfying $a < a' < b$. Replacing $(a, b)$ with $(a', b)$ in $M^*$ preserves the matched cardinality $m$ (and hence the outlier penalty $k(1 - m/n)$) while strictly reducing the transport cost since $0 < b - a' < b - a \implies |a' - b|^p < |a - b|^p$, contradicting optimality of $M^*$. An identical swap applies if an unmatched target point $b' \in B \setminus B'$ lies in $(a, b)$.
+
+For (2), delete from $\R$ all unmatched points $(A \setminus A') \cup (B \setminus B')$, partitioning $\R$ into open intervals $I_1, \dots, I_h$. By (1), no edge $(a, b) \in M^*$ can cross any deleted point, so every edge of $M^*$ has both endpoints in the same interval $I_r$. Because every point in $(A' \cup B') \cap I_r$ is matched within $I_r$, we have $|A \cap I_r| = |B \cap I_r|$, and by \cref{lem:1d_noncrossing} the restriction of $M^*$ to $I_r$ must be the monotone sorted bijection.
+\end{proof}
+
+\begin{remark}[Scope Boundary and Open Algorithmic Coupling for $p \ge 2$]
+\label{rem:1d_open_problem}
+For $p = 1$, Raghvendra et al.\ \cite{raghvendra2024new} exploit the linearity of $|a - b|$ across cumulative prefix-imbalance curves to compute exact one-dimensional $(1,k)$-RPW in $O(n \log n)$ time. For $p \ge 2$, \cref{thm:karamata_intervals} completely characterizes the internal structure of every optimal partial matching as contiguous balanced intervals separated by rejected outliers; however, selecting the globally optimal subset of intervals couples the discrete prefix imbalance with the nonlinear $L_p$ cost $(\sum_r C(I_r))^{1/p}$. Naive dynamic programming over sorted prefix index and current imbalance resolves this coupling in $O(n^2)$ time; designing an $O(n \operatorname{polylog} n)$ dynamic-programming or divide-and-conquer algorithm for exact one-dimensional $(p,k)$-RPW with $p \ge 2$ remains an active milestone for the post-preliminary dissertation (\cref{sec:experiments}).
+\end{remark}

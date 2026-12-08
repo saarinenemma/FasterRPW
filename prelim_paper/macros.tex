@@ -1,0 +1,75 @@
+% ============================================================================
+% Packages & Formatting
+% ============================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[colorlinks=true, linkcolor=blue!60!black, citecolor=teal!60!black, urlcolor=blue!70!black]{hyperref}
+\usepackage[nameinlink, capitalise]{cleveref}
+
+\graphicspath{{figures/}}
+
+% ============================================================================
+% Theorem Environments
+% ============================================================================
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% ============================================================================
+% Canonical Notation Macros (Shorthands for verbose LaTeX commands)
+% ============================================================================
+% Distances & Metrics
+\newcommand{\rpw}{\Pi_{p,k}}
+\newcommand{\rpwn}{\Pi_{p}}
+\newcommand{\srpw}{\mathrm{SRPW}_{p,k}}
+\newcommand{\wass}{W_{p}}
+\newcommand{\pwass}{W_{p,\alpha}}
+\newcommand{\dist}{\operatorname{dist}}
+\newcommand{\ndist}{\widetilde{\operatorname{dist}}}
+
+% Plans, Couplings & Costs
+\newcommand{\coupl}{\mathcal{U}_{\alpha}(\mu,\nu)}
+\newcommand{\couplm}{\mathcal{U}_{1-\epsilon}(\mu,\nu)}
+\newcommand{\sopt}{\sigma^{*}}
+\newcommand{\sguess}{\sigma_{g_i}}
+\newcommand{\hatc}{\hat{c}}
+\newcommand{\hatw}{\hat{w}}
+\newcommand{\hats}{\hat{\sigma}}
+\newcommand{\wmin}{w_{\min}}
+
+% Geometry, Spaces & Probability
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prb}{\mathbb{P}}
+\newcommand{\sphere}{\mathbb{S}^{d-1}}
+\newcommand{\radon}{\mathcal{R}_{\theta}}
+\newcommand{\eps}{\epsilon}
+
+% Solver Names
+\newcommand{\RFixed}{\texttt{RPW-Fixed}}
+\newcommand{\RPruned}{\texttt{RPW-Pruned}}
+\newcommand{\RBin}{\texttt{RPW-Bin}}
+\newcommand{\RLMR}{\texttt{RPW-LMR}}
+\newcommand{\lrobot}{\lambda\text{-ROBOT}}
+
+% Editorial Note Helper (remove before final submission)
+\newcommand{\todo}[1]{\textcolor{red!75!black}{\textbf{[TODO:} #1\textbf{]}}}

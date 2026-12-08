@@ -16,6 +16,8 @@ REFERENCED BY (Internal files that import/call/reference this file):
   - experiments/exp_p_scaling_limit.py
 - experiments/exp_external_baselines.py
 
+  - experiments/exp_bin_scaling.py
+
 ENTRY POINT / MAIN API:
   get_python_rss_mb() -> float (peak/current process RSS in MiB across Linux, macOS, and Windows);
   resolve_suite_names(suites_dict, requested) -> list of canonical suite keys matching aliases or "all".

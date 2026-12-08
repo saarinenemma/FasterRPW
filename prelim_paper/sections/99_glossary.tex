@@ -1,0 +1,56 @@
+\section*{Canonical Glossary of Notation}
+\addcontentsline{toc}{section}{Canonical Glossary of Notation}
+\label{sec:glossary}
+
+\begin{table}[h!]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.22}
+  \resizebox{\textwidth}{!}{%
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l p{4.2cm} p{8.4cm}@{}}
+    \toprule
+    \textbf{Category} & \textbf{Symbol} & \textbf{Canonical Definition} \\
+    \midrule
+    \textbf{Spaces \& Metrics}
+      & $(\mathcal{X}, \dist)$ & Ambient metric space with metric distance $\dist : \mathcal{X} \times \mathcal{X} \to \R_{\ge 0}$. \\
+      & $d$ & Ambient Euclidean dimension ($\R^d$, unit sphere $\sphere$). \\
+      & $\ndist(a,b)$ & Truncated, unit-normalized metric $\min\{\dist(a,b)/k,\, 1\}$. \\
+    \midrule
+    \textbf{Distributions}
+      & $\mu, \nu$ & Discrete probability measures $\mu = \sum_{a \in A} \mu(a)\delta_a$, $\nu = \sum_{b \in B} \nu(b)\delta_b$ with $|A| = |B| = n$. \\
+      & $\wmin$ & Minimum point mass $\min\{\min_{a \in A}\mu(a),\, \min_{b \in B}\nu(b)\}$ ($1/n$ when uniform). \\
+    \midrule
+    \textbf{Costs \& Exponents}
+      & $p \ge 1,\; k > 0$ & Cost exponent $p$ and outlier distance penalty scale $k$. \\
+      & $c(a,b)$ & Unscaled pairwise $p$-th power transport cost $c(a,b) := \dist(a,b)^p$. \\
+      & $\hatc(a,b)$ & Scaled integer edge weight $\hatc(a,b) := \lceil c(a,b) / s_2 \rceil$. \\
+    \midrule
+    \textbf{Distances}
+      & $\wass(\mu, \nu),\; \pwass(\mu, \nu)$ & Classical $p$-Wasserstein distance and fixed-$\alpha$ partial $p$-Wasserstein distance. \\
+      & $\rpw(\mu, \nu),\; \rpwn(\mu, \nu)$ & $(p,k)$-Robust Partial Wasserstein distance and normalized $(p,1)$-RPW distance. \\
+      & $\srpw(\mu, \nu)$ & Sliced $(p,k)$-Robust Partial Wasserstein distance averaged over $\theta \in \sphere$. \\
+    \midrule
+    \textbf{Plans \& Plan Costs}
+      & $\coupl,\; \couplm$ & Partial coupling polytope of valid transport plans $\sigma \ge 0$ with total mass $\alpha = 1 - \eps$. \\
+      & $\sigma,\; \sopt,\; \sguess$ & General partial transport plan, optimal plan, and plan returned at outer guess $g_i$. \\
+      & $w(\sigma),\; w(\sigma)^{1/p}$ & Unscaled $p$-th power plan cost $\sum_{a,b} \sigma(a,b)c(a,b)$ and distance-scale transport cost. \\
+      & $\hatw(\hats)$ & Scaled integer flow cost $\sum_{a,b} \hats(a,b)\hatc(a,b)$ under scaling step $s_2$. \\
+    \midrule
+    \textbf{Mass \& Tolerances}
+      & $\alpha \in [0,1],\; \eps = 1-\alpha$ & Transported mass fraction ($\alpha$) and discarded outlier mass fraction ($\eps$). \\
+      & $\delta \in (0, 1)$ & Additive approximation tolerance of the solver. \\
+      & $\eta \in [0, 1)$ & Ground-truth outlier contamination rate in empirical benchmarks. \\
+    \midrule
+    \textbf{Search \& Flow}
+      & $g_i \in \mathcal{G},\; [L, U]$ & Outer grid guess $g_i = i\cdot\frac{\delta}{4}$ in $\RFixed$ and active bisection bracket in $\RBin$. \\
+      & $s_1,\; s_2$ & Mass scaling unit ($s_1$) and cost scaling unit ($s_2 = \frac{g^p \delta}{2p}$). \\
+      & $y(v),\; r$ & Gabow--Tarjan dual vertex potential and $r$-feasibility slack ($1$- vs.\ $2$-feasible). \\
+    \midrule
+    \textbf{Sliced OT}
+      & $\radon \mu,\; L$ & 1D Radon pushforward measure $\langle \theta, \cdot \rangle_\# \mu$ and number of Monte Carlo slices $L$. \\
+    \bottomrule
+  \end{tabular}
+}
+}
+\end{table}

@@ -1,0 +1,126 @@
+\section{Lossless Edge Pruning and Tube-Trapping Bisection}
+\label{sec:fast_solvers}
+
+While $\RFixed$ (\cref{thm:rpw_fixed}) establishes an $O(p \cdot n^2 / \delta^3)$ runtime (quadratic in $n$ for fixed $p, \delta$) on arbitrary metric spaces, its reliance on dense bipartite graph construction and sequential grid scanning leaves substantial performance on the table. In this section, we develop two complementary algorithmic accelerations that preserve the exact $\delta$-additive approximation guarantee without sacrificing metric generality:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Lossless Dual-Feasibility Pruning ($\RPruned$):} Discards provably suboptimal edges prior to flow construction while maintaining exact numerical equivalence to $\RFixed$, inverting the cost exponent $p$ from a linear runtime penalty into an $O(n \log n)$-edge speedup when $p \ge d \ln n$.
+  \item \textbf{Tube-Trapping Bisection ($\RBin$):} Replaces the $O(1/\delta)$ linear grid scan with an $O(\log(1/\delta))$ bisection over approximate Gabow--Tarjan feasibility oracles, improving total complexity to $O(p \cdot n^2 \log(1/\delta) / \delta^2)$.
+\end{enumerate}
+
+\subsection{Exact-Equivalent Threshold Pruning (\RPruned)}
+\label{subsec:rpw_pruned}
+
+At each outer guess $g \in (0, 1]$ (corresponding to unnormalized scale $k g$ under \cref{lem:unit_reduction}), the inner Gabow--Tarjan solver seeks an integer partial flow $\hats_g$ transporting discrete mass at least $1 - g$ (in multiples of the mass quantum $s_1$, where $s_1 = \wmin = 1/n$ in the uniform-weight setting) subject to the unscaled cost budget $w(\sigma_g) \le g^p$. In the discretized network, each unit of integer flow $\hat{f}(a,b) \in \N$ carries mass $s_1$ along edge $(a,b)$ at scaled integer cost $\hatc(a,b) = \lceil c(a,b) / s_2 \rceil$, and the solver terminates early as soon as total scaled cost exceeds $\lfloor g^p / (s_1 s_2) \rfloor$.
+
+This budget structure induces a sharp, deterministic edge cutoff.
+
+\begin{lemma}[Lossless Edge-Pruning Threshold]
+\label{lem:pruning_threshold}
+Fix an outer candidate guess $g \in (0, 1]$ and discrete mass quantum $s_1 > 0$ ($s_1 = \wmin = 1/n$ for uniform distributions). Any bipartite edge $(a, b) \in A \times B$ whose unscaled pairwise cost satisfies
+\begin{equation}
+  c(a, b) > \frac{g^p}{s_1} \qquad \Longleftrightarrow \qquad \dist(a, b) > \frac{g}{s_1^{1/p}}
+  \label{eq:pruning_cutoff}
+\end{equation}
+(equivalently, $\dist(a,b) > k g / s_1^{1/p}$ in unnormalized units) cannot carry positive flow in any budget-feasible plan at guess $g$. Removing all edges violating \eqref{eq:pruning_cutoff} prior to constructing the Gabow--Tarjan network yields identical feasibility decisions and output plans to $\RFixed$ at every guess $g$.
+\end{lemma}
+
+\begin{proof}
+Suppose an integer flow $\hat{f}$ at guess $g$ routes at least one discrete mass unit ($\hat{f}(a,b) \ge 1$) along an edge $(a,b)$ satisfying $c(a,b) > g^p / s_1$. In the continuous relaxation, this edge alone contributes $\sigma(a,b)\, c(a,b) \ge s_1 \cdot c(a,b) > g^p$, violating $w(\sigma) \le g^p$. In the discretized Gabow--Tarjan network with cost scaling unit $s_2 = \frac{g^p \delta}{2p}$, the integer edge weight satisfies
+\begin{equation}
+  \hatc(a,b) = \left\lceil \frac{c(a,b)}{s_2} \right\rceil \ge \frac{c(a,b)}{s_2} > \frac{g^p}{s_1 s_2} \ge \left\lfloor \frac{g^p}{s_1 s_2} \right\rfloor.
+\end{equation}
+Because all edge costs $\hatc(\cdot, \cdot)$ are non-negative integers, the single unit of flow on $(a,b)$ immediately causes the cumulative scaled flow cost $\sum_{u,v} \hat{f}(u,v)\hatc(u,v)$ to exceed the early-termination threshold $\lfloor g^p / (s_1 s_2) \rfloor$. Hence, no augmenting path ever traverses $(a,b)$ before termination, and deleting $(a,b)$ leaves the behavior of the inner solver unchanged.
+\end{proof}
+
+\cref{lem:pruning_threshold} guarantees that $\RPruned$ introduces \emph{zero} additional approximation error: across all outer guesses, $\RPruned$ produces the exact same transport plan and objective value as $\RFixed$, while skipping edge relaxation, dual potential updates, and memory allocation on all pruned pairs.
+
+
+\begin{remark}[Discrete $s_1$ Threshold vs.\ Uniform $\wmin$ Implementation]
+\label{rem:s1_vs_wmin}
+\cref{lem:pruning_threshold} establishes zero additional error when pruning at $c(a,b) > g^p / s_1$ (where $s_1 = \frac{2pn}{\delta}$ in our implementation). In practice, under uniform weights $\wmin = 1/n$, pruning at the tighter continuous-support threshold $c(a,b) > g^p / \wmin = n g^p$ yields identical plans whenever $1 - g$ is an integer multiple of $1/n$ and otherwise incurs at most $\wmin = 1/n$ boundary-mass slack while accelerating edge sparsification.
+\end{remark}
+
+\paragraph{Inverting the Cost Exponent $p$: High-$p$ Graph Sparsification.}
+Recall from \cref{thm:rpw_fixed} that $\RFixed$ suffers a linear runtime penalty in $p$, scaling as $O(p \cdot n^2 / \delta^3)$. Inspecting \eqref{eq:pruning_cutoff} reveals why $\RPruned$ reverses this behavior: in the uniform setting ($s_1 = 1/n$), an edge survives pruning if and only if
+\begin{equation}
+  \dist(a, b) \le n^{1/p} g.
+\end{equation}
+As $p$ increases, the dilation factor $n^{1/p} = \exp((\ln n)/p)$ contracts rapidly toward $1$. When $p \ge d \ln n$, we have $n^{1/p} \le \exp(1/d) \le e$, collapsing the survival radius to $O(g)$ regardless of sample size $n$.
+
+\begin{theorem}[High-$p$ Edge Sparsification]
+\label{thm:high_p_sparsification}
+Let $A, B \subset [0, 1]^d$ be independent uniform point clouds of size $n$ with uniform weights $s_1 = 1/n$, and suppose the candidate guess satisfies $g \le c_0 n^{-1/d}$ for a constant $c_0 > 0$ (matching the optimal transport length scale of $d$-dimensional point clouds \cite{ajtai1984optimal}). Whenever $p \ge d \ln n$, the surviving bipartite graph $G_g = (A \cup B, E_g)$ after applying \cref{lem:pruning_threshold} has expected size $\E[|E_g|] = O(n)$ and satisfies $|E_g| = O(n \log n)$ with probability at least $1 - n^{-2}$. Consequently, each inner Gabow--Tarjan call runs in $O(p \cdot n \log n / \delta^2)$ time rather than $O(p \cdot n^2 / \delta^2)$.
+\end{theorem}
+
+\begin{proof}[Proof Sketch (Full Proof in \cref{app:proofs})]
+For $p \ge d \ln n$, $n^{1/p} \le e^{1/d}$, so the pruning radius satisfies $r_g = n^{1/p} g \le c_0 (e / n)^{1/d}$. For any fixed $a \in A$, the Euclidean ball $B(a, r_g)$ has volume $\omega_d r_g^d \le \omega_d e c_0^d / n$. Since the $n$ points of $B$ are drawn independently and uniformly from $[0,1]^d$, the degree $\deg_{G_g}(a)$ is a binomial random variable with mean $\mu_{\deg} \le \omega_d e c_0^d = O(1)$. Applying a multiplicative Chernoff bound followed by a union bound over all $a \in A$ shows that $\max_{a \in A} \deg_{G_g}(a) = O(\log n)$ with probability at least $1 - n^{-2}$, bounding $|E_g| = O(n \log n)$.
+\end{proof}
+
+\begin{remark}[High-$p$ vs.\ High-$d$ Regime Dichotomy and 64-Bit Register Protection]
+\label{rem:register_bound}
+\cref{thm:high_p_sparsification} also explains the boundary between low- and high-dimensional regimes observed empirically in \cref{sec:experiments}: when $d$ grows large at fixed $p$, concentration of measure on high-dimensional domains causes pairwise distances to cluster tightly around a median radius $\bar{r}$, so once $n^{1/p} g \ge \bar{r}$, nearly all $n^2$ edges pass \eqref{eq:pruning_cutoff}. Conversely, whenever pruning is active, \cref{lem:pruning_threshold} shields the solver from 64-bit integer register overflow: on every surviving edge $(a,b) \in E_g$, the scaled integer edge weight is bounded by
+\begin{equation}
+  \hatc(a,b) = \left\lceil \frac{c(a,b)}{s_2} \right\rceil \le \left\lceil \frac{g^p / s_1}{g^p \delta / (2p)} \right\rceil = \left\lceil \frac{2p}{s_1 \delta} \right\rceil,
+\end{equation}
+which equals $\lceil 2pn / \delta \rceil$ for uniform weights. Unlike $\RFixed$---where unpruned distant edges produce $\hatc(a,b) \approx 2p / (g^p \delta)$ and overflow signed 64-bit registers (`Long.MAX_VALUE` $\approx 9.22 \times 10^{18}$) once $g \ll 1$ and $p \ge 16$---$\RPruned$ discards overflowing edges \emph{before} integer scaling, restricting arbitrary-precision \texttt{BigInteger} fallback to extreme regimes.
+\end{remark}
+
+\subsection{Tube-Trapping Bisection Outer Search (\RBin)}
+\label{subsec:rpw_bin}
+
+The second structural bottleneck of $\RFixed$ is its sequential sweep over $\mathcal{G} = \{i\cdot\frac{\delta}{4} : 1 \le i \le \lceil 4/\delta \rceil\}$, which executes $\Theta(1/\delta)$ inner Gabow--Tarjan searches even though feasibility is monotone in the guess $g$. However, replacing a linear scan with binary search requires care: because the inner Gabow--Tarjan subroutine is an \emph{approximate} feasibility oracle with one-sided slack, naive bisection updates ($U \leftarrow g$ on `FEASIBLE`) can erroneously discard the true optimum $w^* := \rpwn(\mu, \nu)$ if $g \in [w^* - \delta_{\mathrm{in}},\, w^*)$.
+
+To prevent bracket escape, $\RBin$ parameterizes the inner Gabow--Tarjan oracle $\mathcal{O}_{\mathrm{GT}}(g, \delta_{\mathrm{in}})$ with third-scaled additive tolerance $\delta_{\mathrm{in}} := \delta / 3$ (setting cost scaling unit $s_2 = \frac{g^p \delta_{\mathrm{in}}}{2p} = \frac{g^p \delta}{6p}$) and maintains an asymmetric uncertainty tube around $w^*$.
+
+\begin{algorithm}[t]
+  \caption{$\RBin$: Tube-Trapping Bisection for $(p,1)$-RPW}
+  \label{alg:rpw_bin}
+  \begin{algorithmic}[1]
+    \Require Distributions $(\mu, \nu)$ with $\dist(a,b) \le 1$, exponent $p \ge 1$, additive tolerance $\delta \in (0, 1)$.
+    \Ensure Estimate $\widehat{\Pi}_p$ satisfying $\rpwn(\mu, \nu) \le \widehat{\Pi}_p \le \rpwn(\mu, \nu) + \delta$ and feasible plan $\sigma_U$.
+    \State Set inner tolerance $\delta_{\mathrm{in}} \gets \delta / 3$, lower bracket $L \gets 0$, upper bracket $U \gets 1$.
+    \While{$U - L > \delta$}
+      \State $g \gets (L + U) / 2$
+      \State Prune edges with $c(a,b) > g^p / s_1$ (\cref{lem:pruning_threshold}) and query $(\texttt{feasible}, \sigma_g) \gets \mathcal{O}_{\mathrm{GT}}(g, \delta_{\mathrm{in}})$.
+      \If{\texttt{feasible}}
+        \State $U \gets \min\{U,\, g + \delta_{\mathrm{in}}\}$, \quad $\sigma_U \gets \sigma_g$
+      \Else
+        \State $L \gets g$
+      \EndIf
+    \EndWhile
+    \State \Return $\widehat{\Pi}_p \gets U$ and transport plan $\sigma_U$.
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{theorem}[Tube-Trapping Correctness and Logarithmic Outer Complexity of $\RBin$]
+\label{thm:rpw_bin}
+Let $w^* := \rpwn(\mu, \nu) \in [0, 1]$. At every iteration of \cref{alg:rpw_bin}, the true optimum satisfies $w^* \in [L, U]$. Furthermore, the loop terminates in at most $\lceil \log_2(3/\delta) \rceil$ iterations, returning $\widehat{\Pi}_p = U$ such that $w^* \le \widehat{\Pi}_p \le w^* + \delta$ in total time $O(p \cdot n^2 \log(1/\delta) / \delta^2)$.
+\end{theorem}
+
+\begin{proof}
+By the inner Gabow--Tarjan feasibility guarantee \cite{saarinen2025faster}, querying $\mathcal{O}_{\mathrm{GT}}(g, \delta_{\mathrm{in}})$ satisfies two properties:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \emph{Completeness:} If $g \ge w^*$, then $\mathcal{O}_{\mathrm{GT}}(g, \delta_{\mathrm{in}})$ always returns $\texttt{feasible} = \texttt{true}$.
+  \item \emph{Soundness:} If $\mathcal{O}_{\mathrm{GT}}(g, \delta_{\mathrm{in}})$ returns $\texttt{feasible} = \texttt{true}$ with plan $\sigma_g$, then $\sigma_g$ certifies $w^* \le g + \delta_{\mathrm{in}}$.
+\end{enumerate}
+We prove $w^* \in [L, U]$ by induction on the iteration count. Initially, $[L_0, U_0] = [0, 1]$ contains $w^*$. Suppose $w^* \in [L_t, U_t]$ at the start of iteration $t$, and let $g_t = (L_t + U_t)/2$. If $\mathcal{O}_{\mathrm{GT}}(g_t, \delta_{\mathrm{in}})$ returns $\texttt{false}$, the contrapositive of Completeness implies $w^* > g_t$, so $w^* \in (g_t, U_t] = [L_{t+1}, U_{t+1}]$. If $\mathcal{O}_{\mathrm{GT}}(g_t, \delta_{\mathrm{in}})$ returns $\texttt{true}$, Soundness implies $w^* \le g_t + \delta_{\mathrm{in}}$, so $w^* \in [L_t, \min\{U_t, g_t + \delta_{\mathrm{in}}\}] = [L_{t+1}, U_{t+1}]$.
+
+To bound the iteration count, let $W_t := U_t - L_t$ denote the bracket width. In the $\texttt{false}$ branch, $W_{t+1} = W_t / 2$; in the $\texttt{true}$ branch, $W_{t+1} \le (g_t + \delta_{\mathrm{in}}) - L_t = W_t / 2 + \delta_{\mathrm{in}}$. Subtracting $2\delta_{\mathrm{in}} = \frac{2}{3}\delta$ from both sides yields
+\begin{equation}
+  W_{t+1} - \frac{2}{3}\delta \le \frac{1}{2}\!\left(W_t - \frac{2}{3}\delta\right)
+\end{equation}
+in both branches. Since $W_0 - \frac{2}{3}\delta = 1 - \frac{2}{3}\delta < 1$, after $T = \lceil \log_2(3/\delta) \rceil$ iterations we have $2^{-T} \le \delta / 3$, which guarantees
+\begin{equation}
+  W_T \le \frac{2}{3}\delta + 2^{-T}\!\left(1 - \frac{2}{3}\delta\right) < \frac{2}{3}\delta + \frac{\delta}{3} = \delta.
+\end{equation}
+Upon termination, $w^* \in [L_T, U_T]$ and $U_T - L_T \le \delta$ imply $w^* \le U_T \le L_T + \delta \le w^* + \delta$. Each inner call with $\delta_{\mathrm{in}} = \delta/3$ takes $O(p \cdot n^2 / \delta_{\mathrm{in}}^2) = O(p \cdot n^2 / \delta^2)$ time, giving total runtime $O(p \cdot n^2 \log(1/\delta) / \delta^2)$.
+\end{proof}
+
+\begin{remark}[Multiplicative Composition of Pruning and Bisection]
+\label{rem:combined_pruned_bin}
+Although we evaluate $\RPruned$ and $\RBin$ separately in \cref{sec:experiments} to isolate the empirical gains of graph sparsification versus logarithmic outer search, the two mechanisms are orthogonal and compose multiplicatively (as shown in Line~4 of \cref{alg:rpw_bin}). Parameterizing the inner edge count by $m_p$ (\cref{subsec:rpw_pruned}), combining lazy threshold pruning with tube-trapping bisection yields an overall runtime of
+\begin{equation}
+  T_{\mathrm{Pruned+Bin}} = O\!\left(\frac{p \log(1/\delta)}{\delta^2}\big(m_p + n \log n\big)\right),
+\end{equation}
+which collapses to $O\!\left(\frac{p}{\delta^2} n \log n \log(1/\delta)\right)$ in the high-$p$ regime ($p \ge d \ln n$). Moreover, inside $\RBin$, every feasible midpoint query tightens the upper bracket $U \leftarrow \min\{U, g + \delta_{\mathrm{in}}\}$ monotonically downward; consequently, any edge exceeding $U^p / s_1$ can be permanently masked for all subsequent bisection steps, while infeasible small-midpoint probes are pruned before integer scaling so they cannot trigger \texttt{BigInteger} overflow.
+\end{remark}

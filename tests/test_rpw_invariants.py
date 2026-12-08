@@ -30,7 +30,7 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 import faster_rpw
-from faster_rpw.solver import RPW_ICML, RPW_Pruned
+from faster_rpw.solver import RPW_ICML, RPW_Pruned, RPW_Bin, get_last_telemetry, _eval_guess_curve
 
 
 def _ground_cost(A, B, p):
@@ -213,6 +213,80 @@ def test_invalid_hyperparameters(heap="-Xmx4g"):
     print("[PASS] test_invalid_hyperparameters")
 
 
+def test_rpw_bin_and_direction_invariant(heap="-Xmx4g"):
+    import math
+    import jpype
+
+    faster_rpw.ensure_jvm(heap)
+    Mapping = jpype.JClass("optimaltransport.Mapping")
+    rng = np.random.default_rng(606)
+    n = 50
+    w = np.full(n, 1.0 / n, dtype=np.float64)
+
+    configs = [
+        ("uniform", rng.uniform(0.0, 1.0, size=(n, 2)), rng.uniform(0.0, 1.0, size=(n, 2)), 2, 1.0, 0.02),
+        ("outliers", rng.uniform(0.0, 0.3, size=(n, 2)),
+         np.vstack([rng.uniform(0.0, 0.3, size=(40, 2)), rng.uniform(0.9, 1.0, size=(10, 2))]), 2, 0.6, 0.02),
+        ("high_p", rng.uniform(0.0, 1.0, size=(n, 3)), rng.uniform(0.0, 1.0, size=(n, 3)), 8, 1.0, 0.025),
+    ]
+
+    for label, A, B, p, k, delta in configs:
+        C = _ground_cost(A, B, p)
+        w_pruned, _ = RPW_Pruned(n, w, w, C=C, delta=delta, k=k, p=p)
+        tel_pruned = get_last_telemetry()
+
+        w_bin, _, plan_bin = RPW_Bin(n, w, w, C=C, delta=delta, k=k, p=p, return_plan=True)
+        tel_bin = get_last_telemetry()
+
+        assert abs(w_bin - w_pruned) <= delta + 1e-6, (
+            f"RPW_Bin drift on {label} (p={p}, k={k}, delta={delta}): bin={w_bin:.6f} vs pruned={w_pruned:.6f}"
+        )
+
+        max_bisect_guesses = int(math.ceil(math.log2(2.0 / delta)))
+        assert tel_bin["guesses"] <= max_bisect_guesses, (
+            f"RPW_Bin exceeded logarithmic guess bound on {label}: {tel_bin['guesses']} > {max_bisect_guesses}"
+        )
+        assert tel_bin["guesses"] < tel_pruned["guesses"], (
+            f"RPW_Bin did not reduce outer guesses vs RPW_Pruned on {label}: {tel_bin['guesses']} vs {tel_pruned['guesses']}"
+        )
+
+        row_sum = np.zeros(n, dtype=np.float64)
+        col_sum = np.zeros(n, dtype=np.float64)
+        if len(plan_bin["src_idx"]) > 0:
+            np.add.at(row_sum, plan_bin["src_idx"], plan_bin["mass"])
+            np.add.at(col_sum, plan_bin["dst_idx"], plan_bin["mass"])
+        assert np.all(row_sum <= w + (delta / (p * n)) + 1e-7)
+        assert np.all(col_sum <= w + 1e-7)
+
+        delta_in = 0.5 * delta
+        s1 = (2.0 * p * n) / delta_in
+        max_iters = int(math.ceil((8.0 * p) / (delta_in ** 2)))
+        k_pow_p = float(k) ** int(p)
+        C_norm = (C / k_pow_p) if k != 1.0 else C
+        C_java = jpype.JArray(jpype.JArray(jpype.JDouble))(C_norm.tolist())
+
+        g_pt = delta / 4.0
+        while g_pt <= 1.0:
+            if abs(g_pt - w_pruned) > (0.5 * delta + 1e-6):
+                g_scaled = (g_pt / float(k)) ** p
+                s2 = (g_scaled * delta_in) / (2.0 * p)
+                if s2 > 0.0:
+                    solver_g = Mapping(
+                        n, w, w, C_java, delta_in, float(s1), float(s2),
+                        max_iters, True, p, float("inf"), True, False
+                    )
+                    cand_g, _, _, feas_g = _eval_guess_curve(solver_g, s1, s2, k_pow_p, p, k)
+                    go_left = bool(feas_g and cand_g is not None and cand_g <= g_pt + 1e-12)
+                    expected_left = bool(w_pruned < g_pt)
+                    assert go_left == expected_left, (
+                        f"Direction invariant violated on {label} at g={g_pt:.4f} (w*={w_pruned:.4f}): "
+                        f"go_left={go_left}, expected_left={expected_left}"
+                    )
+            g_pt += delta / 4.0
+
+    print("[PASS] test_rpw_bin_and_direction_invariant")
+
+
 def run_all_invariants(heap="-Xmx4g"):
     test_identity_of_indiscernibles(heap=heap)
     test_symmetry(heap=heap)
@@ -220,6 +294,7 @@ def run_all_invariants(heap="-Xmx4g"):
     test_monotonicity_in_k_and_wasserstein_bound(heap=heap)
     test_icml_vs_pruned_parity_and_plan_marginals(heap=heap)
     test_invalid_hyperparameters(heap=heap)
+    test_rpw_bin_and_direction_invariant(heap=heap)
     print("ALL METRIC & ALGORITHMIC INVARIANT TESTS PASSED!")
 
 
