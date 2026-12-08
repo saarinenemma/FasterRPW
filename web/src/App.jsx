@@ -25,6 +25,7 @@ import { MathBlock, RichMathText } from './components/MathBlock';
 import { CodeViewer } from './components/CodeViewer';
 import { CsvTable } from './components/CsvTable';
 import { ContentCover, COLLAB_STORAGE_KEY, COLLAB_PASSCODE } from './components/ContentCover';
+import { ImageLightbox } from './components/ImageLightbox';
 
 const GITHUB_OWNER = 'saarinenemma';
 const GITHUB_REPO = 'FasterRPW';
@@ -113,22 +114,36 @@ function EditableText({
   );
 }
 
-function UnpublishedToggle({ isAdmin, isUnpublished, onToggle }) {
+function getVisibilityTier(item) {
+  if (!item) return 'published';
+  if (item.visibility) return item.visibility;
+  if (item.unpublished || item.status === 'Unpublished' || item.status === 'In Progress') {
+    return 'unpublished';
+  }
+  if (item.prePublished || item.status === 'Pre-Published' || item.status === 'Under Review') {
+    return 'pre-published';
+  }
+  return 'published';
+}
+
+function VisibilityDropdown({ isAdmin, tier, onChange }) {
   if (!isAdmin) return null;
+  const styles = {
+    published: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    'pre-published': 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    unpublished: 'bg-amber-100 text-amber-900 border-amber-300',
+  };
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      title="Toggle whether this card is gated behind the Coauthor Passcode (Dijkstra)"
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition cursor-pointer ${
-        isUnpublished
-          ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200'
-          : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-      }`}
+    <select
+      value={tier}
+      onChange={(e) => onChange(e.target.value)}
+      title="Set 3-tier visibility: Published (all open), Pre-Published (summary & plots open; proofs/code gated), Unpublished (only title open)"
+      className={`px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/30 ${styles[tier] || styles.published}`}
     >
-      {isUnpublished ? <Lock className="w-3 h-3 text-amber-700" /> : <Unlock className="w-3 h-3 text-slate-500" />}
-      {isUnpublished ? 'Covered (Unpublished)' : 'Public (No Cover)'}
-    </button>
+      <option value="published">Published (All Open)</option>
+      <option value="pre-published">Pre-Published (Code/Proofs Gated)</option>
+      <option value="unpublished">Unpublished (Title Only)</option>
+    </select>
   );
 }
 
@@ -155,6 +170,7 @@ export default function App() {
     () => sessionStorage.getItem(COLLAB_STORAGE_KEY) === 'true'
   );
   const [showCollabModal, setShowCollabModal] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState(null);
   const [collabInput, setCollabInput] = useState('');
   const [collabError, setCollabError] = useState('');
 
@@ -693,7 +709,13 @@ export default function App() {
             </aside>
 
             <section className="lg:col-span-8 space-y-6">
-              <ContentCover isCovered={Boolean(selectedAlgo.unpublished || selectedAlgo.status === "In Progress" || selectedAlgo.status === "Unpublished")} isUnlocked={isCollabUnlocked || isAdmin} onUnlockClick={() => setShowCollabModal(true)}>
+              {(() => {
+                const algoTier = getVisibilityTier(selectedAlgo);
+                const algoUnlocked = isCollabUnlocked || isAdmin;
+                const coverAlgoAll = algoTier === 'unpublished';
+                const coverAlgoSensitive = algoTier === 'unpublished' || algoTier === 'pre-published';
+                return (
+                  <>
               <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex-1 min-w-[260px] space-y-2">
@@ -720,20 +742,20 @@ export default function App() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <UnpublishedToggle
+                    <VisibilityDropdown
                       isAdmin={isAdmin}
-                      isUnpublished={Boolean(selectedAlgo.unpublished || selectedAlgo.status === 'In Progress' || selectedAlgo.status === 'Unpublished')}
-                      onToggle={() =>
-                        updateAlgorithm(
-                          selectedAlgo.id,
-                          'unpublished',
-                          !(selectedAlgo.unpublished || selectedAlgo.status === 'In Progress' || selectedAlgo.status === 'Unpublished')
-                        )
-                      }
+                      tier={algoTier}
+                      onChange={(val) => {
+                        updateAlgorithm(selectedAlgo.id, 'visibility', val);
+                        updateAlgorithm(selectedAlgo.id, 'unpublished', val === 'unpublished');
+                      }}
                     />
                     <StatusBadge status={selectedAlgo.status} />
                   </div>
                 </div>
+
+                <ContentCover isCovered={coverAlgoAll} isUnlocked={algoUnlocked} onUnlockClick={() => setShowCollabModal(true)}>
+                <div className="space-y-5">
 
                 {selectedAlgo.scalingProfile && (
                   <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
@@ -818,6 +840,8 @@ export default function App() {
                   </div>
                 </div>
 
+                <ContentCover isCovered={coverAlgoSensitive} isUnlocked={algoUnlocked} onUnlockClick={() => setShowCollabModal(true)}>
+                <div className="space-y-5">
                 <div>
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                     Pseudocode
@@ -886,15 +910,18 @@ export default function App() {
                     </div>
                   </div>
                 )}
+                </div>
+                </ContentCover>
+                </div>
+                </ContentCover>
               </div>
-
-              </ContentCover>
 
               {/* Actual Code */}
               <div className="space-y-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Live Repository Code
                 </h3>
+                <ContentCover isCovered={coverAlgoSensitive} isUnlocked={algoUnlocked} onUnlockClick={() => setShowCollabModal(true)}>
                 {selectedAlgo.codeFiles.length > 0 ? (
                   selectedAlgo.codeFiles.map((file) => (
                     <CodeViewer
@@ -908,7 +935,11 @@ export default function App() {
                     External reference or planned milestone — not implemented in this repository.
                   </div>
                 )}
+                </ContentCover>
               </div>
+                  </>
+                );
+              })()}
             </section>
           </div>
         )}
@@ -954,7 +985,13 @@ export default function App() {
             </aside>
 
             <section className="lg:col-span-8 space-y-6">
-              <ContentCover isCovered={Boolean(selectedExp.unpublished || selectedExp.status === "In Progress" || selectedExp.status === "Unpublished")} isUnlocked={isCollabUnlocked || isAdmin} onUnlockClick={() => setShowCollabModal(true)}>
+              {(() => {
+                const expTier = getVisibilityTier(selectedExp);
+                const expUnlocked = isCollabUnlocked || isAdmin;
+                const coverExpAll = expTier === 'unpublished';
+                const coverExpSensitive = expTier === 'unpublished' || expTier === 'pre-published';
+                return (
+                  <>
               <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex-1 min-w-[260px]">
@@ -973,20 +1010,20 @@ export default function App() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <UnpublishedToggle
+                    <VisibilityDropdown
                       isAdmin={isAdmin}
-                      isUnpublished={Boolean(selectedExp.unpublished || selectedExp.status === 'In Progress' || selectedExp.status === 'Unpublished')}
-                      onToggle={() =>
-                        updateExperiment(
-                          selectedExp.id,
-                          'unpublished',
-                          !(selectedExp.unpublished || selectedExp.status === 'In Progress' || selectedExp.status === 'Unpublished')
-                        )
-                      }
+                      tier={expTier}
+                      onChange={(val) => {
+                        updateExperiment(selectedExp.id, 'visibility', val);
+                        updateExperiment(selectedExp.id, 'unpublished', val === 'unpublished');
+                      }}
                     />
                     <StatusBadge status={selectedExp.status} />
                   </div>
                 </div>
+
+                <ContentCover isCovered={coverExpAll} isUnlocked={expUnlocked} onUnlockClick={() => setShowCollabModal(true)}>
+                <div className="space-y-5">
 
                 <div>
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
@@ -1023,6 +1060,7 @@ export default function App() {
                 </div>
 
                 {selectedExp.proofTex && (
+                  <ContentCover isCovered={coverExpSensitive} isUnlocked={expUnlocked} onUnlockClick={() => setShowCollabModal(true)}>
                   <div className="rounded-lg bg-indigo-50/50 border border-indigo-100 p-4">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-indigo-800 mb-1">
                       Supporting Proof —{' '}
@@ -1045,6 +1083,7 @@ export default function App() {
                       />
                     )}
                   </div>
+                  </ContentCover>
                 )}
 
                 {selectedExp.relatedAlgorithms.length > 0 && (
@@ -1065,28 +1104,35 @@ export default function App() {
                     })}
                   </div>
                 )}
+                </div>
+                </ContentCover>
               </div>
 
-              </ContentCover>
-
               {/* CSV Results */}
+              <ContentCover isCovered={coverExpAll} isUnlocked={expUnlocked} onUnlockClick={() => setShowCollabModal(true)}>
               <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Synced Benchmark Results (CSV)
                 </h3>
                 <CsvTable dataset={matchedCsv} />
               </div>
+              </ContentCover>
 
               {/* Experiment Code */}
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Experiment Script
                 </h3>
+                <ContentCover isCovered={coverExpSensitive} isUnlocked={expUnlocked} onUnlockClick={() => setShowCollabModal(true)}>
                 <CodeViewer
                   filename={selectedExp.file}
                   code={repoData.sources?.[selectedExp.file]}
                 />
+                </ContentCover>
               </div>
+                  </>
+                );
+              })()}
             </section>
           </div>
         )}
@@ -1108,45 +1154,70 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {allVisualizations.map((vis) => (
-                <ContentCover key={vis.id} isCovered={Boolean(vis.unpublished || vis.isPlaceholder)} isUnlocked={isCollabUnlocked || isAdmin} onUnlockClick={() => setShowCollabModal(true)}>
+              {allVisualizations.map((vis) => {
+                const visTier = getVisibilityTier(vis);
+                const coverVisBody = visTier === 'unpublished' || Boolean(vis.isPlaceholder);
+                return (
                 <article
                   key={vis.id}
                   className="bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col"
                 >
-                  <div className="bg-slate-950/5 border-b border-slate-200 p-4 flex items-center justify-center min-h-[260px]">
+                  <div className="px-5 pt-4 pb-3 border-b border-slate-100 flex items-start justify-between gap-2">
+                    <h3 className="font-bold text-slate-900 flex-1">
+                      <EditableText
+                        isAdmin={isAdmin}
+                        value={vis.title}
+                        onChange={(val) =>
+                          updateVisualization(vis, 'title', val)
+                        }
+                        inputClassName="font-bold text-sm"
+                      />
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <VisibilityDropdown
+                        isAdmin={isAdmin}
+                        tier={visTier}
+                        onChange={(val) => {
+                          updateVisualization(vis, 'visibility', val);
+                          updateVisualization(vis, 'unpublished', val === 'unpublished');
+                        }}
+                      />
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-xs font-medium border shrink-0 ${
+                          vis.isPlaceholder
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        }`}
+                      >
+                        {vis.tag}
+                      </span>
+                    </div>
+                  </div>
+                  <ContentCover isCovered={coverVisBody} isUnlocked={isCollabUnlocked || isAdmin} onUnlockClick={() => setShowCollabModal(true)}>
+                  <div
+                    onClick={() =>
+                      setLightboxImage({
+                        src: `${BASE_URL}assets/${vis.assetName}`,
+                        title: vis.title,
+                      })
+                    }
+                    className="bg-slate-950/5 border-b border-slate-200 p-4 flex items-center justify-center min-h-[260px] cursor-zoom-in group relative"
+                    title="Click to inspect and zoom"
+                  >
                     <img
                       src={`${BASE_URL}assets/${vis.assetName}`}
                       alt={vis.title}
-                      className="max-h-[340px] w-auto object-contain rounded"
+                      className="max-h-[340px] w-auto object-contain rounded transition-transform duration-200 group-hover:scale-[1.01]"
                       loading="lazy"
                     />
+                    <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-slate-900/75 text-white text-[11px] opacity-0 group-hover:opacity-100 transition">
+                      Click to zoom
+                    </span>
                   </div>
                   <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                     <div className="space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-bold text-slate-900 flex-1">
-                          <EditableText
-                            isAdmin={isAdmin}
-                            value={vis.title}
-                            onChange={(val) =>
-                              updateVisualization(vis, 'title', val)
-                            }
-                            inputClassName="font-bold text-sm"
-                          />
-                        </h3>
+                      <div className="hidden">
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          <UnpublishedToggle
-                            isAdmin={isAdmin}
-                            isUnpublished={Boolean(vis.unpublished || vis.isPlaceholder)}
-                            onToggle={() =>
-                              updateVisualization(
-                                vis,
-                                'unpublished',
-                                !(vis.unpublished || vis.isPlaceholder)
-                              )
-                            }
-                          />
                           <span
                             className={`px-2 py-0.5 rounded-full text-xs font-medium border shrink-0 ${
                               vis.isPlaceholder
@@ -1198,9 +1269,10 @@ export default function App() {
                       })}
                     </div>
                   </div>
+                  </ContentCover>
                 </article>
-                </ContentCover>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -1481,6 +1553,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
     </div>
   );
 }
