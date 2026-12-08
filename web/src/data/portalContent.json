@@ -32,7 +32,8 @@
         "nScaling": "Sparse $O((p/\\delta^3)(m_p + n\\log n))$ solver execution ($m_p \\ll n^2$); note that upfront dense $n \\times n$ distance/mask allocation in `Mapping.java` currently sets an $O(n^2)$ memory floor ($\\approx 3.6\\text{ GiB}$ at $n=5{,}000$; $\\approx 14.9\\text{ GiB}$ at $n=10{,}000$), motivating Milestone 1 kd-tree/cover-tree range queries.",
         "metricSpaces": "Any finite metric space $(\\mathcal{X}, \\operatorname{dist})$ (Euclidean $\\mathbb{R}^d$, geodesic/graph metrics, manifold embeddings). Recommended default solver for general $(p,k)$-RPW."
       },
-      "unpublished": true
+      "unpublished": false,
+      "visibility": "pre-published"
     },
     {
       "id": "rpw-bin",
@@ -363,8 +364,8 @@
       "assetName": "fig_vis1_mnist_morphing.gif",
       "title": "MNIST Digit Morphing (Animated)",
       "tag": "Animated GIF",
-      "takeaway": "Shows smooth McCann displacement interpolation between MNIST digit '3' (corrupted with an 8.1% stray ink smudge) and digit '8' under RPW_2, cleanly leaving the stray smudge unmatched.",
-      "explanation": "Unlike standard Optimal Transport—which forces 100% of mass to travel regardless of distance—(p, k)-RPW allows local strokes with transport cost exceeding k * epsilon to remain unmatched. This animation replays the exact Gabow-Tarjan partial transport plan up to the minimax equilibrium intersection.",
+      "takeaway": "Shows smooth partial mass transport between two MNIST digits under (p, k)-RPW, where unmatched strokes fade cleanly instead of stretching across the canvas.",
+      "explanation": "Unlike standard Optimal Transport—which forces 100% of mass to travel regardless of distance—(p, k)-RPW allows local strokes with transport cost exceeding k * epsilon to remain unmatched. This animation interpolates along the exact partial transport plan.",
       "relatedAlgorithms": [
         "rpw-pruned"
       ]
