@@ -559,7 +559,9 @@
         "rpw-pruned",
         "icml-fixed",
         "srpw-pk"
-      ]
+      ],
+      "visibility": "unpublished",
+      "unpublished": true
     },
     {
       "id": "vis-exp-p-scaling-limit-suitep3-fixedvspruned-2026-12-06-22-11-wallclock-all-n-png",
@@ -571,7 +573,9 @@
       "relatedAlgorithms": [
         "rpw-pruned",
         "icml-fixed"
-      ]
+      ],
+      "visibility": "unpublished",
+      "unpublished": true
     },
     {
       "id": "vis-exp-p-scaling-limit-suitep3-fixedvspruned-2026-12-06-22-11-wallclock-n500-png",
@@ -583,7 +587,9 @@
       "relatedAlgorithms": [
         "rpw-pruned",
         "icml-fixed"
-      ]
+      ],
+      "visibility": "unpublished",
+      "unpublished": true
     },
     {
       "id": "vis-exp-p-scaling-limit-suitep3-fixedvspruned-2026-12-06-22-11-wallclock-n1000-png",
@@ -595,7 +601,9 @@
       "relatedAlgorithms": [
         "rpw-pruned",
         "icml-fixed"
-      ]
+      ],
+      "visibility": "unpublished",
+      "unpublished": true
     },
     {
       "id": "vis-exp-p-scaling-limit-suitep3-fixedvspruned-2026-12-06-22-11-wallclock-n2000-png",
@@ -607,7 +615,9 @@
       "relatedAlgorithms": [
         "rpw-pruned",
         "icml-fixed"
-      ]
+      ],
+      "visibility": "unpublished",
+      "unpublished": true
     },
     {
       "id": "vis-exp-p-scaling-limit-suitep1-halfspacecomparison-2026-12-06-17-46-wallclock-all-n-png",
