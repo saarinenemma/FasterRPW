@@ -2,9 +2,10 @@
 ================================================================================
 FILE: web/sync_repo_data.py
 PURPOSE:
-  Extracts machine-readable file headers, live source code, benchmark CSV
-  results, and generated plot/GIF assets into web/src/data/repoData.json and
-  web/public/assets/ prior to Vite dev/build.
+  Extracts machine-readable file headers, live source code, the most recent
+  benchmark CSV results per experiment, the most recent plot/GIF assets per
+  canonical figure name, and prelim_paper theorem/proof blocks into
+  web/src/data/repoData.json and web/public/assets/ prior to Vite dev/build.
 
 INTERNAL DEPENDENCIES (Files this file imports/refers to):
 - src/faster_rpw/
@@ -12,6 +13,7 @@ INTERNAL DEPENDENCIES (Files this file imports/refers to):
 - experiments/
 - tests/
 - results/
+- prelim_paper/sections/
 
 REFERENCED BY (Internal files that import/call/reference this file):
 - web/package.json
@@ -39,6 +41,47 @@ SCAN_DIRS = ["src", "experiments", "tests"]
 CODE_EXTS = {".py", ".java"}
 IMG_EXTS = {".png", ".gif", ".svg", ".jpg", ".jpeg", ".webp"}
 
+# Matches trailing or mid-stem timestamps such as:
+#   2026-12-09-01-58, 2026-12-09_01-58-30, 2026-12-09, 20261209_015800
+TIMESTAMP_RE = re.compile(
+    r"(?:^|[_-])("
+    r"\d{4}-\d{2}-\d{2}(?:[_-]\d{2}[-_]\d{2}(?:[-_]\d{2})?)?"
+    r"|\d{8}(?:[_-]\d{6})?"
+    r")(?=$|[_-])"
+)
+
+
+def parse_canonical_and_ts(filename: str) -> tuple[str, str]:
+    """Return (canonical_filename_without_timestamp, normalized_digit_timestamp)."""
+    p = Path(filename)
+    stem = p.stem
+    ext = p.suffix.lower()
+    matches = list(TIMESTAMP_RE.finditer(stem))
+    if matches:
+        ts_key = max(re.sub(r"\D", "", m.group(1)) for m in matches)
+        base_stem = TIMESTAMP_RE.sub("", stem)
+        base_stem = re.sub(r"[_-]{2,}", "_", base_stem).strip("_-")
+    else:
+        ts_key = ""
+        base_stem = stem
+    return f"{base_stem}{ext}", ts_key
+
+
+def select_latest_by_canonical_name(paths) -> list[tuple[str, Path]]:
+    """Keep only the single most recent Path for each canonical filename."""
+    best: dict[str, tuple[tuple[str, float, str], str, Path]] = {}
+    for p in paths:
+        if not p.is_file():
+            continue
+        canon, ts_key = parse_canonical_and_ts(p.name)
+        score = (ts_key, p.stat().st_mtime, p.name)
+        if canon not in best or score > best[canon][0]:
+            best[canon] = (score, canon, p)
+    return sorted(
+        [(canon, p) for _, canon, p in best.values()],
+        key=lambda item: item[0],
+    )
+
 
 def get_git_info():
     def _run(cmd):
@@ -46,6 +89,7 @@ def get_git_info():
             return subprocess.check_output(cmd, cwd=ROOT, text=True).strip()
         except Exception:
             return ""
+
     return {
         "commit": _run(["git", "rev-parse", "--short", "HEAD"]),
         "branch": _run(["git", "rev-parse", "--abbrev-ref", "HEAD"]),
@@ -112,7 +156,9 @@ def collect_csvs():
     datasets = {}
     if not results_dir.exists():
         return datasets
-    for csv_path in sorted(results_dir.glob("*.csv"), key=lambda p: p.stat().st_mtime, reverse=True):
+
+    latest_csvs = select_latest_by_canonical_name(results_dir.glob("*.csv"))
+    for canon_name, csv_path in latest_csvs:
         try:
             with csv_path.open("r", encoding="utf-8", errors="replace", newline="") as f:
                 reader = csv.DictReader(f)
@@ -124,6 +170,7 @@ def collect_csvs():
                     rows.append(row)
             datasets[csv_path.name] = {
                 "filename": csv_path.name,
+                "base_name": canon_name,
                 "columns": cols,
                 "row_count": len(rows),
                 "rows": rows,
@@ -135,36 +182,62 @@ def collect_csvs():
 
 def collect_assets():
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
-    copied = []
+    candidates = []
     for sub in ["results/plots", "results/figures"]:
         src_dir = ROOT / sub
         if not src_dir.exists():
             continue
-        for p in sorted(src_dir.iterdir()):
+        for p in src_dir.iterdir():
             if p.is_file() and p.suffix.lower() in IMG_EXTS:
-                dst = ASSETS_DIR / p.name
-                shutil.copy2(p, dst)
-                copied.append({
-                    "name": p.name,
-                    "source": f"{sub}/{p.name}",
-                    "size_kb": round(p.stat().st_size / 1024.0, 1),
-                    "ext": p.suffix.lower().lstrip("."),
-                })
+                candidates.append(p)
+
+    latest_assets = select_latest_by_canonical_name(candidates)
+    keep_names = {p.name for _, p in latest_assets}
+
+    # Remove stale older versions of assets so web/public/assets stays clean
+    for existing in ASSETS_DIR.iterdir():
+        if existing.is_file() and existing.suffix.lower() in IMG_EXTS and existing.name not in keep_names:
+            existing.unlink()
+
+    copied = []
+    for canon_name, p in latest_assets:
+        dst = ASSETS_DIR / p.name
+        shutil.copy2(p, dst)
+        copied.append({
+            "name": p.name,
+            "base_name": canon_name,
+            "source": p.relative_to(ROOT).as_posix(),
+            "size_kb": round(p.stat().st_size / 1024.0, 1),
+            "ext": p.suffix.lower().lstrip("."),
+        })
     return copied
 
-# Preserve/refresh prelim_paper theorem & proof blocks in repoData.json
-import glob, re
-from pathlib import Path
 
 _MACRO_MAP = {
-    r"\rpw": r"\Pi_{p,k}", r"\rpwn": r"\widetilde{\Pi}_{p,1}", r"\srpw": r"\mathrm{SRPW}_{p,k}",
-    r"\RFixed": r"\mathrm{RPW\text{-}Fixed}", r"\RPruned": r"\mathrm{RPW\text{-}Pruned}",
-    r"\RBin": r"\mathrm{RPW\text{-}Bin}", r"\wass": r"W_p", r"\pwass": r"W_{p,\alpha}",
-    r"\dist": r"d", r"\ndist": r"\tilde{d}", r"\hatc": r"\hat{c}", r"\hats": r"\hat{\sigma}",
-    r"\hatw": r"\hat{w}", r"\wmin": r"w_{\min}", r"\eps": r"\varepsilon",
-    r"\sphere": r"\mathbb{S}^{d-1}", r"\radon": r"\mathcal{R}_\theta",
-    r"\R": r"\mathbb{R}", r"\N": r"\mathbb{N}", r"\Z": r"\mathbb{Z}", r"\E": r"\mathbb{E}", r"\Prb": r"\mathbb{P}",
+    r"\rpw": r"\Pi_{p,k}",
+    r"\rpwn": r"\widetilde{\Pi}_{p,1}",
+    r"\srpw": r"\mathrm{SRPW}_{p,k}",
+    r"\RFixed": r"\mathrm{RPW\text{-}Fixed}",
+    r"\RPruned": r"\mathrm{RPW\text{-}Pruned}",
+    r"\RBin": r"\mathrm{RPW\text{-}Bin}",
+    r"\wass": r"W_p",
+    r"\pwass": r"W_{p,\alpha}",
+    r"\dist": r"d",
+    r"\ndist": r"\tilde{d}",
+    r"\hatc": r"\hat{c}",
+    r"\hats": r"\hat{\sigma}",
+    r"\hatw": r"\hat{w}",
+    r"\wmin": r"w_{\min}",
+    r"\eps": r"\varepsilon",
+    r"\sphere": r"\mathbb{S}^{d-1}",
+    r"\radon": r"\mathcal{R}_\theta",
+    r"\R": r"\mathbb{R}",
+    r"\N": r"\mathbb{N}",
+    r"\Z": r"\mathbb{Z}",
+    r"\E": r"\mathbb{E}",
+    r"\Prb": r"\mathbb{P}",
 }
+
 
 def _sanitize_katex(tex: str) -> str:
     for k, v in sorted(_MACRO_MAP.items(), key=lambda x: -len(x[0])):
@@ -172,31 +245,37 @@ def _sanitize_katex(tex: str) -> str:
     tex = re.sub(r"\\cref\{([^}]+)\}", r"[\1]", tex)
     return re.sub(r"\\eqref\{([^}]+)\}", r"(\1)", tex).strip()
 
+
 def collect_prelim_proofs() -> dict:
     out = {}
+    sections_dir = ROOT / "prelim_paper" / "sections"
+    if not sections_dir.exists():
+        return out
     pat = re.compile(
         r"\\begin\{(theorem|lemma|proposition|corollary|definition|remark)\}(?:\[([^\]]*)\])?"
         r"\s*\\label\{([^}]+)\}(.*?)\\end\{\1\}"
         r"(?:\s*\\begin\{proof\}(?:\[([^\]]*)\])?(.*?)\\end\{proof\})?",
         re.DOTALL,
     )
-    for p in sorted(glob.glob("prelim_paper/sections/*.tex")):
-        txt = Path(p).read_text(encoding="utf-8")
+    for p in sorted(sections_dir.glob("*.tex")):
+        txt = p.read_text(encoding="utf-8")
         for m in pat.finditer(txt):
             kind, title, label, stmt, _, body = m.groups()
             out[label] = {
                 "kind": kind.capitalize(),
                 "title": title or "",
-                "sourceFile": p.replace("\\", "/"),
+                "sourceFile": p.relative_to(ROOT).as_posix(),
                 "statement": _sanitize_katex(stmt),
                 "proof": _sanitize_katex(body) if body else "",
             }
     return out
 
+
 def main():
     modules, sources = collect_codebase()
     csvs = collect_csvs()
     assets = collect_assets()
+    prelim_proofs = collect_prelim_proofs()
     payload = {
         "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "git": get_git_info(),
@@ -210,10 +289,14 @@ def main():
         "sources": sources,
         "csvs": csvs,
         "assets": assets,
+        "prelimProofs": prelim_proofs,
     }
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    print(f"[OK] Synced {len(modules)} source files, {len(csvs)} CSVs, and {len(assets)} visual assets -> {OUT_JSON.relative_to(ROOT)}")
+    OUT_JSON.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(
+        f"[OK] Synced {len(modules)} source files, {len(csvs)} latest CSVs, "
+        f"{len(assets)} latest visual assets, and {len(prelim_proofs)} proofs -> {OUT_JSON.relative_to(ROOT)}"
+    )
 
 
 if __name__ == "__main__":
