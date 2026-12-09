@@ -34,6 +34,9 @@ fi
 export JVM_HEAP="${JVM_HEAP:--Xmx24g}"
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export BLIS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
 
 STAMP="$(date +%Y-%m-%d-%H-%M)"
 LOG_FILE="$OUT_BASE/logs/rpw_ext_${SLURM_JOB_ID:-$STAMP}.log"
