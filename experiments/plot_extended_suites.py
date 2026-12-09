@@ -58,13 +58,18 @@ def main():
     x = np.arange(len(datasets))
     width = 0.36
 
-    for idx, (method, label, color) in enumerate([
-        ("RPW_ICML_Fixed", "RPW-Fixed (Unpruned)", "#2b5c8f"),
-        ("RPW_Pruned", "RPW-Pruned (Lossless)", "#1b9e77"),
-    ]):
+    active_methods = [
+        m for m in [
+            ("RPW_ICML_Fixed", "RPW-Fixed (Unpruned)", "#2b5c8f"),
+            ("RPW_Pruned", "RPW-Pruned (Lossless)", "#1b9e77"),
+            ("RPW_Bin", "RPW-Bin (Bisection + Pruned)", "#0f766e"),
+        ] if not ok[ok["method"] == m[0]].empty
+    ]
+    width = 0.78 / max(1, len(active_methods))
+    for idx, (method, label, color) in enumerate(active_methods):
         sub = ok[ok["method"] == method]
         means = [sub[sub["dataset"] == ds]["wall_s"].mean() if not sub[sub["dataset"] == ds].empty else 0.0 for ds in datasets]
-        ax.bar(x + (idx - 0.5) * width, means, width, label=label, color=color, alpha=0.92)
+        ax.bar(x + (idx - 0.5 * (len(active_methods) - 1)) * width, means, width, label=label, color=color, alpha=0.92)
 
     ax.set_xticks(x)
     ax.set_xticklabels(datasets, rotation=20, ha="right", fontsize=8.5)

@@ -1,0 +1,5 @@
+suite,dataset,n,d,p,delta,trial,method,status,w_hat,wall_s,java_s,guesses,bigint_guesses,pruned_pct,gt_iters,ap_len,jvm_mb,rss_mb
+SuiteExternal_Quick,outlier_spike_10pct,100,2,2,0.1,0,RPW_Pruned,OK,0.095279,0.0197,0.004,4,0,0.0,96,653,2.96,0.0
+SuiteExternal_Quick,outlier_spike_10pct,100,2,2,0.1,0,RPW_ICML_Fixed,OK,0.095141,0.02,0.005,4,0,0.0,96,656,2.95,0.0
+SuiteExternal_Quick,outlier_spike_10pct,100,2,2,0.1,0,Lambda_ROBOT,OK,0.112141,0.0009,0.0,1,0,0.0,-1,-1,0.0,0.0
+SuiteExternal_Quick,outlier_spike_10pct,100,2,2,0.1,0,Sinkhorn_UOT,OK,0.116489,0.0118,0.0,1,0,0.0,-1,-1,0.0,0.0

@@ -59,6 +59,7 @@ from experiments._solver_wrappers import (
     _run_icml_variant,
     run_fixed_icml,
     run_pruned_icml,
+    run_bin_icml,
     run_lmr_baseline,
     run_pub_subprocess,
     verify_run_invariants,
@@ -248,7 +249,7 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
     csv_path = args.out or f"results/exp_p_scaling_limit_{suite_name}_{ts}.csv"
 
     fieldnames = [
-        "suite", "dataset", "n", "d", "p", "delta", "trial",
+        "suite", "dataset", "n", "d", "p", "delta", "k", "trial",
         "method", "status", "w_hat", "wall_s", "java_s",
         "guesses", "bigint_guesses", "pruned_pct", "gt_iters", "ap_len", "jvm_mb", "rss_mb",
     ]
@@ -442,7 +443,7 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls, RPWMod):
                             "n": n,
                             "d": d,
                             "p": p,
-                            "delta": delta,
+                            "delta": delta, "k": 1.0,
                             "trial": trial,
                             "method": r["method"],
                             "status": r["status"],

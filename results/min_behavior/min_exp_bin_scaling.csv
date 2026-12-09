@@ -1,0 +1,10 @@
+suite,dataset,n,d,p,delta,k,trial,method,status,w_hat,wall_s,java_s,guesses,bigint_guesses,pruned_pct,gt_iters,ap_len,jvm_mb,rss_mb
+SuiteBin1_DeltaScaling,uniform,250,2,2,0.1,1.0,0,RPW_Bin,OK,0.040401,0.0917,0.07,5,0,0.0,295,2684,12.54,0.0
+SuiteBin1_DeltaScaling,uniform,250,2,2,0.1,1.0,0,RPW_Pruned,OK,0.040419,0.0588,0.038,2,0,0.0,207,1288,9.01,0.0
+SuiteBin1_DeltaScaling,uniform,250,2,2,0.1,1.0,0,RPW_ICML_Fixed,OK,0.040419,0.0629,0.043,2,0,0.0,207,1288,9.55,0.0
+SuiteBin1_DeltaScaling,uniform,250,2,2,0.025,1.0,0,RPW_Bin,OK,0.040356,0.2042,0.182,7,0,0.0,848,4293,9.03,0.0
+SuiteBin1_DeltaScaling,uniform,250,2,2,0.025,1.0,0,RPW_Pruned,OK,0.040341,0.2628,0.194,7,0,0.0,1346,4546,8.68,0.0
+SuiteBin1_DeltaScaling,uniform,250,2,2,0.025,1.0,0,RPW_ICML_Fixed,OK,0.040341,0.3444,0.277,7,0,0.0,1346,4546,20.87,0.0
+SuiteBin1_DeltaScaling,uniform,250,2,2,0.01,1.0,0,RPW_Bin,OK,0.040346,0.2918,0.269,8,0,0.0,1249,5108,6.25,0.0
+SuiteBin1_DeltaScaling,uniform,250,2,2,0.01,1.0,0,RPW_Pruned,OK,0.040341,0.6031,0.504,17,0,0.0,3649,10775,29.41,0.0
+SuiteBin1_DeltaScaling,uniform,250,2,2,0.01,1.0,0,RPW_ICML_Fixed,OK,0.04034,0.9348,0.825,17,0,0.0,3704,11098,25.09,0.0

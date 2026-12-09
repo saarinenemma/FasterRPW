@@ -53,6 +53,7 @@ def main():
 
     styles = {
         "RPW_Pruned": ("RPW-Pruned (Ours)", "#1b9e77", "o", "-"),
+        "RPW_Bin": ("RPW-Bin (Ours)", "#0f766e", "v", "-"),
         "RPW_ICML_Fixed": ("RPW-Fixed (ICML '25)", "#2b5c8f", "s", "--"),
         "Lambda_ROBOT": ("Lambda-ROBOT (EMD)", "#d95f02", "^", "-."),
         "Sinkhorn_UOT": ("Sinkhorn UOT (Entropic)", "#7570b3", "d", ":"),

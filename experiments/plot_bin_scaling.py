@@ -55,7 +55,8 @@ def main():
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4), dpi=220)
 
     styles = {
-        "RPW_Bin": ("#0f766e", "o", "-", "RPW-Bin (Tube Bisection)"),
+        "RPW_Bin": ("#0f766e", "o", "-", "RPW-Bin (Tube Bisection + Pruning)"),
+        "RPW_Bin_Unpruned": ("#0284c7", "d", "-.", "RPW-Bin (Tube Bisection Only)"),
         "RPW_Pruned": ("#1d4ed8", "s", "--", "RPW-Pruned (Linear Grid)"),
         "RPW_ICML_Fixed": ("#b45309", "^", ":", "RPW-Fixed (Dense Grid)"),
     }

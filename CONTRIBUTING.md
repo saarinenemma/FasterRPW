@@ -35,7 +35,7 @@ Whenever you modify any file in `src/optimaltransport/*.java`, recompile and rep
 
 ```bash
 mkdir -p build/classes
-javac -d build/classes src/optimaltransport/*.java
+javac --release 8 -d build/classes src/optimaltransport/*.java
 jar cf src/faster_rpw/optimaltransport.jar -C build/classes .
 ```
 

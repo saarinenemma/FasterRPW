@@ -2,7 +2,10 @@
 ================================================================================
 FILE: src/optimaltransport/Mapping.java
 PURPOSE:
-  Top-level Java entry point for the Faster-RPW algorithm. Scales floating-point cost matrices into integer weights, runs binary search over threshold guesses (dispatching to GTTransport or GTTransportBigInt when scaled costs exceed 64-bit long range), and records solver telemetry (guesses, BigInt fallbacks, pruned edge fraction, Gabow-Tarjan iterations, and max augmenting path length).
+  Top-level Java entry point for the Faster-RPW algorithm. Dispatches candidate
+  threshold guesses to GTTransport (with lazy per-vertex edge pruning and zero
+  upfront n x n pruning/quantization scans) or GTTransportBigInt when the O(1)
+  max-edge ratio bound exceeds LONG_EDGE_SAFE_LIMIT.
 
 INTERNAL DEPENDENCIES (Files this file imports/refers to):
   - src/optimaltransport/GTTransport.java
@@ -17,9 +20,11 @@ REFERENCED BY (Internal files that import/call/reference this file):
   - experiments/exp_large_n_scaling.py
   - tests/test_and_audit.py
   - tests/test_rpw_stress_and_falsification.py
+  - tests/test_lazy_pruning_guardrails.py
 
 ENTRY POINT / MAIN API:
-  public static double[] solveRPW(int n, double[] X, double[] Y, double[][] C, double delta, int p, boolean enablePruning) -> Returns [w_hat, elapsed_seconds] and populates static telemetry fields (lastGuessCount, lastBigIntGuessCount, lastPrunedPercent, lastTotalGTIters, lastMaxAPLen).
+  Mapping(...) -> Executes Gabow-Tarjan scaling for a single guess using lazy
+  per-edge cutoff filtering (C[a][b] <= maxAllowedCost) and O(1) BigInteger dispatch.
 ================================================================================
 */
 
@@ -38,62 +43,81 @@ public class Mapping {
         private static final double LONG_EDGE_SAFE_LIMIT = 1.0e15;
 
         public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p) {
-                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, Double.POSITIVE_INFINITY, true);
+                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, true, false, false);
         }
 
         public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p, double maxAllowedCost) {
-                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, maxAllowedCost, true);
+                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, maxAllowedCost, maxAllowedCost, true, false, false);
         }
 
         public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p, double maxAllowedCost, boolean allowBigInt) {
-                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, maxAllowedCost, allowBigInt, false);
+                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, maxAllowedCost, maxAllowedCost, allowBigInt, false, false);
         }
 
         public Mapping(int n, double[] supplies, double[] demands, double[][] C, double delta, double s1, double s2, int max_iters, boolean check, int p, double maxAllowedCost, boolean allowBigInt, boolean recordPlan) {
+                this(n, supplies, demands, C, delta, s1, s2, max_iters, check, p, maxAllowedCost, maxAllowedCost, allowBigInt, recordPlan, false);
+        }
+
+        public Mapping(
+                int n,
+                double[] supplies,
+                double[] demands,
+                double[][] C,
+                double delta,
+                double s1,
+                double s2,
+                int max_iters,
+                boolean check,
+                int p,
+                double maxAllowedCost,
+                double maxEdgeCostBound,
+                boolean allowBigInt,
+                boolean recordPlan,
+                boolean collectTelemetry
+        ) {
                 this.s1Scale = s1;
                 startTime = System.currentTimeMillis();
 
                 int[] scaledDemands = new int[n];
                 int[] scaledSupplies = new int[n];
-                boolean[][] pruned = new boolean[n][n];
-
-                double maxUnprunedRatio = 0.0;
-                long prunedEdgesCount = 0L;
-
                 for (int i = 0; i < n; i++) {
                         scaledDemands[i] = (int) (Math.ceil(demands[i] * s1));
                         scaledSupplies[i] = (int) (supplies[i] * s1);
-                        for (int j = 0; j < n; j++) {
-                                if (C[i][j] > maxAllowedCost) {
-                                        pruned[i][j] = true;
-                                        prunedEdgesCount++;
-                                } else {
-                                        double ratio = C[i][j] / s2;
-                                        if (ratio > maxUnprunedRatio) {
-                                                maxUnprunedRatio = ratio;
-                                        }
-                                }
-                        }
                 }
 
-                this.prunedCount = prunedEdgesCount;
+                // O(1) BigInteger check:
+                // - On pruned graphs, maxEdgeCostBound == maxAllowedCost, so any surviving edge
+                //   satisfies C[a][b] / s2 <= maxAllowedCost / s2 (bounded by ceil(4p^2 n / delta^2)).
+                // - On unpruned graphs, maxEdgeCostBound == max_{a,b} C[a][b] (or +Inf if unknown),
+                //   switching to BigInteger as soon as any edge could exceed LONG_EDGE_SAFE_LIMIT.
+                double effectiveUpperBound = Math.min(maxAllowedCost, maxEdgeCostBound);
+                double maxUnprunedRatio = effectiveUpperBound / s2;
                 boolean needBigInt = allowBigInt && (maxUnprunedRatio > LONG_EDGE_SAFE_LIMIT || Double.isInfinite(maxUnprunedRatio));
                 this.usedBigInt = needBigInt;
 
-                int[][] scaledFlow;
-                this.defLog = new ArrayList<double[]>();
-
-                if (!needBigInt) {
-                        long[][] scaledC = new long[n][n];
+                // Optional telemetry scan only when explicitly requested by caller
+                if (collectTelemetry && !Double.isInfinite(maxAllowedCost)) {
+                        long prunedEdgesCount = 0L;
                         for (int i = 0; i < n; i++) {
+                                double[] row = C[i];
                                 for (int j = 0; j < n; j++) {
-                                        if (!pruned[i][j]) {
-                                                scaledC[i][j] = (long) Math.ceil(C[i][j] / s2);
+                                        if (row[j] > maxAllowedCost) {
+                                                prunedEdgesCount++;
                                         }
                                 }
                         }
+                        this.prunedCount = prunedEdgesCount;
+                } else {
+                        this.prunedCount = 0L;
+                }
 
-                        GTTransport gt = new GTTransport(scaledC, pruned, scaledSupplies, scaledDemands, n, max_iters, s1, s2, p, check, recordPlan);
+                int[][] scaledFlow = null;
+                this.defLog = new ArrayList<double[]>();
+
+                if (!needBigInt) {
+                        // Pass C and maxAllowedCost directly to GTTransport; rows are expanded
+                        // and quantized lazily only when Dijkstra visits a supply vertex.
+                        GTTransport gt = new GTTransport(C, maxAllowedCost, scaledSupplies, scaledDemands, n, max_iters, s1, s2, p, check, recordPlan);
                         this.gtRef = gt;
 
                         this.iterations = gt.getIterations();
@@ -114,18 +138,22 @@ public class Mapping {
                                 }
                                 defLog.add(tempDef);
                         }
-                        scaledFlow = gt.getSolution();
+                        if (recordPlan) {
+                                scaledFlow = gt.getSolution();
+                        }
                         this.APinfoDouble = null;
                 } else {
+                        boolean[][] pruned = new boolean[n][n];
                         BigInteger[][] scaledCBig = new BigInteger[n][n];
                         BigDecimal s2BD = BigDecimal.valueOf(s2);
                         for (int i = 0; i < n; i++) {
                                 for (int j = 0; j < n; j++) {
-                                        if (!pruned[i][j]) {
+                                        if (C[i][j] > maxAllowedCost) {
+                                                pruned[i][j] = true;
+                                                scaledCBig[i][j] = BigInteger.ZERO;
+                                        } else {
                                                 BigDecimal cBD = BigDecimal.valueOf(C[i][j]);
                                                 scaledCBig[i][j] = cBD.divide(s2BD, 0, RoundingMode.CEILING).toBigInteger();
-                                        } else {
-                                                scaledCBig[i][j] = BigInteger.ZERO;
                                         }
                                 }
                         }
@@ -152,31 +180,35 @@ public class Mapping {
                                 }
                                 defLog.add(tempDef);
                         }
-                        scaledFlow = gtBig.getSolution();
-                }
-
-                flow = new double[n][n];
-                double[] residualSupply = new double[n];
-                double[] residualDemand = new double[n];
-                for (int i = 0; i < n; i++) {
-                        residualSupply[i] = supplies[i];
-                        residualDemand[i] = demands[i];
-                }
-
-                for (int i = 0; i < n; i++) {
-                        for (int j = 0; j < n; j++) {
-                                flow[i][j] = scaledFlow[i + n][j] / (s1);
-                                residualSupply[j] -= flow[i][j];
-                                residualDemand[i] -= flow[i][j];
+                        if (recordPlan) {
+                                scaledFlow = gtBig.getSolution();
                         }
                 }
 
-                this.totalCost = 0;
-                this.totalPushedFlow = 0;
-                for (int i = 0; i < n; i++) {
-                        for (int j = 0; j < n; j++) {
-                                totalCost += flow[i][j] * C[i][j];
-                                totalPushedFlow += flow[i][j];
+                if (recordPlan && scaledFlow != null) {
+                        flow = new double[n][n];
+                        double[] residualSupply = new double[n];
+                        double[] residualDemand = new double[n];
+                        for (int i = 0; i < n; i++) {
+                                residualSupply[i] = supplies[i];
+                                residualDemand[i] = demands[i];
+                        }
+
+                        for (int i = 0; i < n; i++) {
+                                for (int j = 0; j < n; j++) {
+                                        flow[i][j] = scaledFlow[i + n][j] / (s1);
+                                        residualSupply[j] -= flow[i][j];
+                                        residualDemand[i] -= flow[i][j];
+                                }
+                        }
+
+                        this.totalCost = 0;
+                        this.totalPushedFlow = 0;
+                        for (int i = 0; i < n; i++) {
+                                for (int j = 0; j < n; j++) {
+                                        totalCost += flow[i][j] * C[i][j];
+                                        totalPushedFlow += flow[i][j];
+                                }
                         }
                 }
 

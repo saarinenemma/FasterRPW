@@ -1,0 +1,19 @@
+\begin{table}[htbp]
+\centering
+\caption{Wallclock Runtime and Numerical Stability Across Increasing Power $p$}
+\label{tab:p_scaling_limit}
+\begin{tabular}{rrllrrrr}
+\toprule
+$n$ & $p$ & Solver & Status & Wallclock (s) & $\hat{w}$ & Guesses & JVM (MB) \\
+\midrule
+200 & 2 & \texttt{RPW-Pruned} & OK & 0.0515 & 0.05328 & 3.0 & 5.8 \\
+200 & 2 & \texttt{RPW-fixed} & OK & 0.0823 & 0.05328 & 3.0 & 6.2 \\
+200 & 6 & \texttt{RPW-Pruned} & OK & 0.0338 & 0.06582 & 3.0 & 6.6 \\
+200 & 6 & \texttt{RPW-fixed} & OK & 0.0813 & 0.06581 & 3.0 & 6.3 \\
+200 & 12 & \texttt{RPW-Pruned} & OK & 0.0269 & 0.07284 & 3.0 & 5.8 \\
+200 & 12 & \texttt{RPW-fixed} & OK & 0.6624 & 0.07283 & 3.0 & 44.7 \\
+200 & 16 & \texttt{RPW-Pruned} & OK & 0.0556 & 0.07500 & 3.0 & 3.8 \\
+200 & 16 & \texttt{RPW-fixed} & OK & 2.5676 & 0.07548 & 4.0 & 51.7 \\
+\bottomrule
+\end{tabular}
+\end{table}

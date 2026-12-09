@@ -121,7 +121,7 @@ SUITES = {
 }
 
 CSV_FIELDNAMES = [
-    "suite", "dataset", "n", "d", "p", "delta", "trial",
+    "suite", "dataset", "n", "d", "p", "delta", "k", "trial",
     "method", "status", "w_hat", "wall_s", "java_s",
     "guesses", "bigint_guesses", "pruned_pct", "gt_iters", "ap_len", "jvm_mb", "rss_mb",
 ]
@@ -139,31 +139,6 @@ def parse_args():
     parser.add_argument("--max-n", type=int, default=None, help="Optional cap on n (used by smoke tests).")
     parser.add_argument("--out", default=None, help="Custom output CSV path.")
     return parser.parse_args()
-
-
-    if sys.platform == "win32":
-        try:
-            class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
-                _fields_ = [
-                    ("cb", ctypes.c_ulong),
-                    ("PageFaultCount", ctypes.c_ulong),
-                    ("PeakWorkingSetSize", ctypes.c_size_t),
-                    ("WorkingSetSize", ctypes.c_size_t),
-                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
-                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
-                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
-                    ("PagefileUsage", ctypes.c_size_t),
-                    ("PeakPagefileUsage", ctypes.c_size_t),
-                ]
-            pmc = PROCESS_MEMORY_COUNTERS()
-            pmc.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS)
-            h = ctypes.windll.kernel32.GetCurrentProcess()
-            if ctypes.windll.psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
-                return pmc.PeakWorkingSetSize / (1024.0 * 1024.0)
-        except Exception:
-            return 0.0
-    return 0.0
 
 
 def random_orthonormal_basis(d_ambient, d_intrinsic, rng):
@@ -284,7 +259,7 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls):
                         "n": n,
                         "d": d_amb,
                         "p": p,
-                        "delta": delta,
+                        "delta": delta, "k": 1.0,
                         "trial": trial,
                         "method": method,
                         "status": status,

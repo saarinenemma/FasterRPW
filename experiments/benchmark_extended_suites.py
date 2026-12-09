@@ -67,6 +67,7 @@ from benchmark_icml_repro import (
     ensure_pub_snapshot,
     compute_cost_matrix,
     run_pruned_icml,
+    run_bin_icml,
     run_fixed_icml,
     run_lmr_baseline,
     run_approx_fixed_alpha_pw,
@@ -447,7 +448,7 @@ def run_extended_suite(args):
                         results.append(res_lmr)
 
                     if do_fa and res_pruned["status"] == "OK":
-                        target_alpha = max(0.02, 1.0 - res_pruned["w_hat"])
+                        target_alpha = max(0.02, 1.0 - (res_pruned["w_hat"] / k_val))
                         res_fa = run_approx_fixed_alpha_pw(
                             n, X_arr, Y_arr, C_np, target_alpha, delta=delta, p=p,
                             MappingCls=MappingCls, JavaRuntimeCls=JavaRuntimeCls, RPWMod=RPWMod

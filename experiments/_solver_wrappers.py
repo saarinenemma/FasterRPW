@@ -101,31 +101,6 @@ def ensure_pub_snapshot(pub_repo_dir, tag=PUB_TAG, expected_sha=PUB_COMMIT_SHA):
     return abs_pub_dir
 
 
-    if sys.platform == "win32":
-        try:
-            class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
-                _fields_ = [
-                    ("cb", ctypes.c_ulong),
-                    ("PageFaultCount", ctypes.c_ulong),
-                    ("PeakWorkingSetSize", ctypes.c_size_t),
-                    ("WorkingSetSize", ctypes.c_size_t),
-                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
-                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
-                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
-                    ("PagefileUsage", ctypes.c_size_t),
-                    ("PeakPagefileUsage", ctypes.c_size_t),
-                ]
-            pmc = PROCESS_MEMORY_COUNTERS()
-            pmc.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS)
-            h = ctypes.windll.kernel32.GetCurrentProcess()
-            if ctypes.windll.psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
-                return pmc.PeakWorkingSetSize / (1024.0 * 1024.0)
-        except Exception:
-            return 0.0
-    return 0.0
-
-
 def _run_icml_variant(
     method_name,
     enable_pruning,
@@ -140,6 +115,7 @@ def _run_icml_variant(
     RPWMod,
     k=1.0,
     timeout_s=300.0,
+    collect_telemetry=False,
 ):
     jvm_before = get_jvm_used_mb(JavaRuntimeCls)
     t0 = time.perf_counter()
@@ -204,7 +180,7 @@ def _run_icml_variant(
 
             gtSolver = MappingCls(
                 n, X_arr, Y_arr, C_java, delta, float(s1), float(s2),
-                max_iters, True, p, float(max_allowed), True
+                max_iters, True, p, float(max_allowed), False
             )
             java_s += float(gtSolver.getTimeTaken())
             total_iters += int(gtSolver.getIterations())
@@ -278,6 +254,33 @@ def _run_icml_variant(
         status = f"TIMEOUT(>{int(timeout_s)}s)"
         min_val = float("nan")
 
+    if status == "OK" and collect_telemetry and enable_pruning:
+        try:
+            C_java_tel = RPWMod._to_java_2d_double(C_norm)
+            total_pruned_edges = 0
+            total_candidate_edges = 0
+            bigint_guesses = 0
+            g_tel = delta / 4.0
+            while g_tel <= min_val + delta / 4.0:
+                gv = math.pow(g_tel / float(k), p)
+                s2v = (gv * delta) / (2.0 * p)
+                if s2v <= 0.0:
+                    break
+                ma = min(global_max_cost, float(n) * gv)
+                st_sol = MappingCls(
+                    n, X_arr, Y_arr, C_java_tel, delta, float(s1), float(s2v),
+                    max_iters, True, p, float(ma), True
+                )
+                if st_sol.isUsedBigInt():
+                    bigint_guesses += 1
+                total_pruned_edges += int(st_sol.getPrunedCount())
+                total_candidate_edges += n * n
+                del st_sol
+                g_tel += delta / 4.0
+            del C_java_tel
+        except Exception:
+            pass
+
     pruned_pct = (
         100.0 * total_pruned_edges / total_candidate_edges
         if total_candidate_edges > 0
@@ -302,26 +305,30 @@ def _run_icml_variant(
 
 
 def run_fixed_icml(
-    n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0, timeout_s=300.0
+    n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod,
+    k=1.0, timeout_s=300.0, collect_telemetry=False
 ):
     return _run_icml_variant(
         "RPW_ICML_Fixed", False, n, X_arr, Y_arr, C_np, delta, p,
-        MappingCls, JavaRuntimeCls, RPWMod, k=k, timeout_s=timeout_s
+        MappingCls, JavaRuntimeCls, RPWMod, k=k, timeout_s=timeout_s,
+        collect_telemetry=collect_telemetry
     )
 
 
 def run_pruned_icml(
-    n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod, k=1.0, timeout_s=300.0
+    n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod,
+    k=1.0, timeout_s=300.0, collect_telemetry=False
 ):
     return _run_icml_variant(
         "RPW_Pruned", True, n, X_arr, Y_arr, C_np, delta, p,
-        MappingCls, JavaRuntimeCls, RPWMod, k=k, timeout_s=timeout_s
+        MappingCls, JavaRuntimeCls, RPWMod, k=k, timeout_s=timeout_s,
+        collect_telemetry=collect_telemetry
     )
 
 
 def run_bin_icml(
     n, X_arr, Y_arr, C_np, delta, p, MappingCls, JavaRuntimeCls, RPWMod,
-    k=1.0, enable_pruning=True, timeout_s=300.0
+    k=1.0, enable_pruning=True, timeout_s=300.0, collect_telemetry=False, method_name=None
 ):
     """Instrumented tube-trapping bisection solver (RPW_Bin) for benchmark suites."""
     jvm_before = get_jvm_used_mb(JavaRuntimeCls)
@@ -388,7 +395,7 @@ def run_bin_icml(
 
             gtSolver = MappingCls(
                 n, X_arr, Y_arr, C_java, delta_in, float(s1), float(s2),
-                max_iters, True, p, float(max_allowed), True
+                max_iters, True, p, float(max_allowed), False
             )
             java_s += float(gtSolver.getTimeTaken())
             total_iters += int(gtSolver.getIterations())
@@ -437,14 +444,52 @@ def run_bin_icml(
 
     wall_s = time.perf_counter() - t0
     w_hat = float(min(best_upper, high)) if status == "OK" else float("nan")
+
+    if status == "OK" and collect_telemetry and enable_pruning:
+        try:
+            C_java_tel = RPWMod._to_java_2d_double(C_norm)
+            total_pruned_edges = 0
+            total_candidate_edges = 0
+            bigint_guesses = 0
+            lo_t, hi_t = 0.0, 1.0
+            while (hi_t - lo_t) > 0.5 * float(delta):
+                mid_t = 0.5 * (lo_t + hi_t)
+                gm = math.pow(mid_t / float(k), p)
+                s2t = (gm * delta_in) / (2.0 * p)
+                if s2t <= 0.0:
+                    lo_t = mid_t
+                    continue
+                gh = math.pow(hi_t / float(k), p)
+                ma = min(global_max_cost, float(n) * gh)
+                st_sol = MappingCls(
+                    n, X_arr, Y_arr, C_java_tel, delta_in, float(s1), float(s2t),
+                    max_iters, True, p, float(ma), True
+                )
+                if st_sol.isUsedBigInt():
+                    bigint_guesses += 1
+                total_pruned_edges += int(st_sol.getPrunedCount())
+                total_candidate_edges += n * n
+                cand_t, _, _, feas_t = RPWMod._eval_guess_curve(st_sol, s1, s2t, k_pow_p, p, k)
+                del st_sol
+                if not feas_t or cand_t is None:
+                    lo_t = mid_t
+                elif cand_t <= mid_t + 1e-12:
+                    hi_t = mid_t
+                else:
+                    lo_t = mid_t
+            del C_java_tel
+        except Exception:
+            pass
+
     pruned_pct = (
         100.0 * total_pruned_edges / total_candidate_edges
         if total_candidate_edges > 0
         else 0.0
     )
 
+    m_label = method_name or ("RPW_Bin" if enable_pruning else "RPW_Bin_Unpruned")
     return {
-        "method": "RPW_Bin",
+        "method": m_label,
         "status": status,
         "w_hat": w_hat,
         "wall_s": wall_s,

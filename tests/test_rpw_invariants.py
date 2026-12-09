@@ -123,19 +123,19 @@ def test_monotonicity_in_k_and_wasserstein_bound(heap="-Xmx4g"):
         C = _ground_cost(A, B, p)
         w_full = _exact_full_wasserstein_uniform(A, B, p)
         k_grid = [0.15, 0.35, 0.75, 1.5, 4.0]
-        prev_dist = float("inf")
+        prev_dist = -float("inf")
         prev_mass = -1.0
         for k in k_grid:
             dist, _, plan = RPW_Pruned(n, w, w, C=C, delta=delta, k=k, p=p, return_plan=True)
             mass = plan["total_mass"]
-            assert dist <= prev_dist + 2.0 * delta + 1e-6, (
-                f"RPW distance not non-increasing in k (p={p}, k={k}): {dist} > {prev_dist}"
+            assert dist >= prev_dist - 2.0 * k * delta - 1e-6, (
+                f"RPW distance not non-decreasing in k (p={p}, k={k}): {dist} < {prev_dist}"
             )
             assert mass >= prev_mass - 2.0 * delta - 1e-6, (
                 f"Matched mass not non-decreasing in k (p={p}, k={k}): {mass} < {prev_mass}"
             )
-            assert k * dist <= w_full + k * delta + 1e-6, (
-                f"Unnormalized RPW exceeded full Wasserstein (p={p}, k={k}): {k * dist} > {w_full}"
+            assert dist <= w_full + k * delta + 1e-6, (
+                f"RPW exceeded full Wasserstein (p={p}, k={k}): {dist} > {w_full}"
             )
             prev_dist = dist
             prev_mass = mass
@@ -156,13 +156,20 @@ def test_icml_vs_pruned_parity_and_plan_marginals(heap="-Xmx4g"):
         C = _ground_cost(A, B, p)
         for k in [0.3, 0.9, 2.5]:
             d_icml, _, plan_icml = RPW_ICML(n, wA, wB, C=C, delta=delta, k=k, p=p, return_plan=True)
-            d_pruned, _, plan_pruned = RPW_Pruned(n, wA, wB, C=C, delta=delta, k=k, p=p, return_plan=True)
-            assert abs(d_icml - d_pruned) <= delta + 1e-8, (
+            d_pruned, _, plan_pruned = RPW_Pruned(n, wA, wB, C=C, delta=delta, k=k, p=p, return_plan=True, collect_telemetry=True)
+            assert abs(d_icml - d_pruned) <= k * delta + 1e-8, (
                 f"RPW_ICML vs RPW_Pruned mismatch (p={p}, k={k}): {d_icml} vs {d_pruned}"
             )
-            assert plan_pruned["pruned_pct"] > 0.0 or k >= 2.0, (
-                f"RPW_Pruned failed to prune any edges at p={p}, k={k} (pruned_pct={plan_pruned['pruned_pct']})"
-            )
+            if p == 2 and k <= 0.35:
+                C_p4 = _ground_cost(A, B, 4)
+                _, _, plan_p4 = RPW_Pruned(
+                    n, wA, wB, C=C_p4, delta=delta, k=0.25, p=4,
+                    return_plan=True, collect_telemetry=True
+                )
+                assert plan_p4["pruned_pct"] > 0.0, (
+                    f"RPW_Pruned failed to prune infeasible edges at p=4, k=0.25 (pruned_pct={plan_p4['pruned_pct']})"
+                )
+            s1_val = (2.0 * p * n) / delta
             for label, d_val, plan in [("ICML", d_icml, plan_icml), ("Pruned", d_pruned, plan_pruned)]:
                 row_sum = np.zeros(n, dtype=np.float64)
                 col_sum = np.zeros(n, dtype=np.float64)
@@ -172,13 +179,13 @@ def test_icml_vs_pruned_parity_and_plan_marginals(heap="-Xmx4g"):
                     # Verify no pruned/infeasible edges leaked into the plan
                     if label == "Pruned":
                         max_edge_cost = float(np.max(C[plan["src_idx"], plan["dst_idx"]]))
-                        prune_ceiling = float(n) * (((plan["best_guess"] + delta / 4.0) / float(k)) ** p) * (float(k) ** p) + 1e-7
+                        prune_ceiling = float(s1_val) * (((plan["best_guess"] + k * delta / 4.0) / float(k)) ** p) * (float(k) ** p) + 1e-7
                         assert max_edge_cost <= prune_ceiling, (
                             f"Pruned plan leaked infeasible edge: max_cost={max_edge_cost} > ceiling={prune_ceiling}"
                         )
                     # Verify transported plan cost obeys the RPW feasibility bound
                     plan_cost = float(np.sum(plan["mass"] * C[plan["src_idx"], plan["dst_idx"]]))
-                    cost_budget = ((k * (d_val + delta)) ** p) + 1e-6
+                    cost_budget = ((d_val + k * delta) ** p) + 1e-6
                     assert plan_cost <= cost_budget, (
                         f"{label} plan cost {plan_cost:.6f} exceeded RPW budget {cost_budget:.6f}"
                     )
@@ -187,7 +194,7 @@ def test_icml_vs_pruned_parity_and_plan_marginals(heap="-Xmx4g"):
                 assert np.all(col_sum <= wA + 1e-7), f"{label} plan exceeded col marginal"
                 assert np.allclose(np.minimum(row_sum, wB) + plan["unmatched_a"], wB, atol=1e-7), f"{label} row mass not conserved"
                 assert abs(np.sum(plan["mass"]) - plan["total_mass"]) <= 1e-8
-                expected_mass = max(0.0, 1.0 - d_val)
+                expected_mass = max(0.0, 1.0 - (d_val / float(k)))
                 assert abs(plan["total_mass"] - expected_mass) <= (1.0 / n) + delta + 1e-6, (
                     f"{label} dropped feasible mass: total_mass={plan['total_mass']:.5f} vs expected={expected_mass:.5f}"
                 )
@@ -238,7 +245,7 @@ def test_rpw_bin_and_direction_invariant(heap="-Xmx4g"):
         w_bin, _, plan_bin = RPW_Bin(n, w, w, C=C, delta=delta, k=k, p=p, return_plan=True)
         tel_bin = get_last_telemetry()
 
-        assert abs(w_bin - w_pruned) <= delta + 1e-6, (
+        assert abs(w_bin - w_pruned) <= k * delta + 1e-6, (
             f"RPW_Bin drift on {label} (p={p}, k={k}, delta={delta}): bin={w_bin:.6f} vs pruned={w_pruned:.6f}"
         )
 
@@ -265,26 +272,104 @@ def test_rpw_bin_and_direction_invariant(heap="-Xmx4g"):
         C_norm = (C / k_pow_p) if k != 1.0 else C
         C_java = jpype.JArray(jpype.JArray(jpype.JDouble))(C_norm.tolist())
 
-        g_pt = delta / 4.0
-        while g_pt <= 1.0:
-            if abs(g_pt - w_pruned) > (0.5 * delta + 1e-6):
+        g_pt = float(k) * delta / 4.0
+        while g_pt <= float(k):
+            if abs(g_pt - w_pruned) > (0.5 * k * delta + 1e-6):
                 g_scaled = (g_pt / float(k)) ** p
                 s2 = (g_scaled * delta_in) / (2.0 * p)
                 if s2 > 0.0:
                     solver_g = Mapping(
                         n, w, w, C_java, delta_in, float(s1), float(s2),
-                        max_iters, True, p, float("inf"), True, False
+                        max_iters, True, p, float("inf"), float("inf"), True, False, False
                     )
-                    cand_g, _, _, feas_g = _eval_guess_curve(solver_g, s1, s2, k_pow_p, p, k)
+                    cand_g_norm, _, _, feas_g = _eval_guess_curve(solver_g, s1, s2, 1.0, p, 1.0)
+                    cand_g = (float(k) * cand_g_norm) if cand_g_norm is not None else None
                     go_left = bool(feas_g and cand_g is not None and cand_g <= g_pt + 1e-12)
                     expected_left = bool(w_pruned < g_pt)
                     assert go_left == expected_left, (
                         f"Direction invariant violated on {label} at g={g_pt:.4f} (w*={w_pruned:.4f}): "
                         f"go_left={go_left}, expected_left={expected_left}"
                     )
-            g_pt += delta / 4.0
+            g_pt += float(k) * delta / 4.0
 
     print("[PASS] test_rpw_bin_and_direction_invariant")
+
+
+def test_lemma_2_2_k_homogeneity_and_p_monotonicity(heap="-Xmx4g"):
+    """Verify Pi_{p,k}(mu, nu) == k * Pi_{p,1}(mu, nu) under truncated distance
+    and power-mean monotonicity in p on normalized distances."""
+    from jpype import JArray, JDouble
+    faster_rpw.ensure_jvm(heap)
+    n, d, delta = 35, 2, 0.05
+    rng = np.random.default_rng(77)
+    A = rng.uniform(0.0, 0.8, size=(n, d))
+    B = rng.uniform(0.0, 0.8, size=(n, d))
+    raw_dist = cdist(A, B, metric="euclidean") / np.sqrt(2.0)
+    X = JArray(JDouble)([1.0 / n] * n)
+    Y = JArray(JDouble)([1.0 / n] * n)
+
+    for k in (0.35, 1.75):
+        w_direct, _ = RPW_Pruned(n, X, Y, C=np.power(raw_dist, 3), delta=delta, k=k, p=3)
+        trunc_dist = np.minimum(raw_dist / k, 1.0)
+        w_unit, _ = RPW_Pruned(n, X, Y, C=np.power(trunc_dist, 3), delta=delta, k=1.0, p=3)
+        assert abs(float(w_direct) - k * float(w_unit)) <= k * delta + 1e-6, (
+            f"Lemma 2.2 violated at k={k}: direct={w_direct}, k*unit={k*w_unit}"
+        )
+
+    vals_p = [
+        float(RPW_Pruned(n, X, Y, C=np.power(raw_dist, pv), delta=delta, k=1.0, p=pv)[0])
+        for pv in (1, 2, 4, 8)
+    ]
+    for i in range(len(vals_p) - 1):
+        assert vals_p[i] <= vals_p[i + 1] + delta + 1e-6
+    print("[PASS] test_lemma_2_2_k_homogeneity_and_p_monotonicity")
+
+
+def test_equilibrium_certificate_and_graph_metric(heap="-Xmx4g"):
+    """Verify sparse plan equilibrium certificate max{k*(1-mass), w(sigma)^(1/p)}
+    and non-Euclidean shortest-path graph metric parity across RPW_ICML/Pruned/Bin."""
+    from jpype import JArray, JDouble
+    from scipy.sparse.csgraph import shortest_path
+    faster_rpw.ensure_jvm(heap)
+
+    # 1. Sparse plan minimax equilibrium certificate
+    n, p, delta, k = 32, 2, 0.05, 0.6
+    rng = np.random.default_rng(55)
+    A = rng.uniform(0.0, 1.0, size=(n, 2))
+    B = rng.uniform(0.0, 1.0, size=(n, 2))
+    B[:5] += 2.0
+    C = np.power(cdist(A, B), p)
+    X = JArray(JDouble)([1.0 / n] * n)
+    Y = JArray(JDouble)([1.0 / n] * n)
+
+    w_hat, _, plan = RPW_Pruned(n, X, Y, C=C, delta=delta, k=k, p=p, return_plan=True)
+    src, dst, mass = plan["src_idx"], plan["dst_idx"], plan["mass"]
+    assert np.all(mass > 0.0)
+    plan_work = float(np.sum(mass * C[src, dst])) ** (1.0 / p)
+    reject_pen = k * max(0.0, 1.0 - plan["total_mass"])
+    assert abs(float(w_hat) - max(plan_work, reject_pen)) <= k * delta + 1e-3
+
+    # 2. Non-Euclidean graph shortest-path metric parity
+    total_nodes = 2 * n
+    adj = np.full((total_nodes, total_nodes), np.inf, dtype=np.float64)
+    np.fill_diagonal(adj, 0.0)
+    for i in range(total_nodes - 1):
+        w = rng.uniform(0.05, 0.25)
+        adj[i, i + 1] = adj[i + 1, i] = w
+    for _ in range(4 * total_nodes):
+        u, v = rng.integers(0, total_nodes, size=2)
+        if u != v:
+            w = rng.uniform(0.05, 0.4)
+            adj[u, v] = adj[v, u] = min(adj[u, v], w)
+    sp = shortest_path(adj, directed=False)
+    C_graph = np.power(sp[:n, n:] / np.max(sp), p)
+
+    w_fix, _ = RPW_ICML(n, X, Y, C=C_graph, delta=delta, k=0.75, p=p)
+    w_prn, _ = RPW_Pruned(n, X, Y, C=C_graph, delta=delta, k=0.75, p=p)
+    w_bin, _ = RPW_Bin(n, X, Y, C=C_graph, delta=delta, k=0.75, p=p)
+    assert abs(float(w_prn) - float(w_fix)) <= 1e-12
+    assert abs(float(w_bin) - float(w_fix)) <= 0.75 * delta
+    print("[PASS] test_equilibrium_certificate_and_graph_metric")
 
 
 def run_all_invariants(heap="-Xmx4g"):
@@ -295,7 +380,104 @@ def run_all_invariants(heap="-Xmx4g"):
     test_icml_vs_pruned_parity_and_plan_marginals(heap=heap)
     test_invalid_hyperparameters(heap=heap)
     test_rpw_bin_and_direction_invariant(heap=heap)
+    test_lemma_2_2_k_homogeneity_and_p_monotonicity(heap=heap)
+    test_equilibrium_certificate_and_graph_metric(heap=heap)
+    test_rpw_bin_tube_trapping_and_plan_certificate()
     print("ALL METRIC & ALGORITHMIC INVARIANT TESTS PASSED!")
+
+
+
+
+def test_rpw_bin_tube_trapping_and_plan_certificate(heap="-Xmx4g"):
+    """
+    Verifies Theorem 3.5 one-sided tube-trapping guarantees and plan certificates:
+      1. Adversarial oracle hitting worst-case Lemma B.1 (-delta_in/(2p)) and
+         Lemma B.6 (+delta_in) slack boundaries never escapes [L, U].
+      2. Near-equidistant phase-cap saturation stress instance avoids bracket escape.
+      3. RPW_Bin(..., return_plan=True) produces valid marginals and minimax cost <= w_hat.
+    """
+    import faster_rpw.solver as solver_mod
+
+    faster_rpw.ensure_jvm(heap)
+    orig_eval = solver_mod._eval_guess_curve
+
+    # (1) Adversarial worst-case Lemma B.1 / B.6 boundary-slack oracle
+    try:
+        for p in [1, 2, 4]:
+            for k in [0.4, 1.5]:
+                for delta in [0.05, 0.01]:
+                    delta_in = 0.25 * delta
+                    proj_slack = delta_in / (2.0 * p)
+                    for w_true in [0.0, 0.037, 0.25, 0.5001, 0.873, 1.0]:
+                        # Alternate between worst-case negative slack (Lemma B.1)
+                        # and worst-case positive slack (Lemma B.6) on probes.
+                        call_idx = [0]
+
+                        def _adversarial_eval(gtSolver, s1, s2, k_pow_p, p_arg, k_arg):
+                            # Recover mid from s2 = (mid^p * delta_in) / (2p)
+                            mid_est = ((2.0 * p_arg * s2) / delta_in) ** (1.0 / p_arg)
+                            call_idx[0] += 1
+                            if mid_est < w_true:
+                                # Even if solver underestimates w_true by worst-case proj_slack,
+                                # tube-trapping must keep high >= w_true.
+                                cand = max(0.0, w_true - proj_slack)
+                            else:
+                                # Even if solver overestimates mid_est by worst-case +delta_in,
+                                # tube-trapping must NOT advance low > w_true.
+                                cand = mid_est + delta_in
+                            return cand, 0, 1.0, True
+
+                        solver_mod._eval_guess_curve = _adversarial_eval
+                        n_tiny = 4
+                        X_t = np.full(n_tiny, 1.0 / n_tiny, dtype=np.float64)
+                        C_t = np.zeros((n_tiny, n_tiny), dtype=np.float64)
+                        w_hat, _ = RPW_Bin(n_tiny, X_t, X_t, C=C_t, delta=delta, k=k, p=p)
+                        assert k * w_true - 1e-9 <= w_hat <= k * (w_true + delta) + 1e-9, (
+                            f"Theorem 3.5 tube escape (p={p}, k={k}, delta={delta}, w*={w_true}): "
+                            f"got {w_hat}, expected [{k*w_true}, {k*(w_true+delta)}]"
+                        )
+    finally:
+        solver_mod._eval_guess_curve = orig_eval
+
+    # (2) Near-equidistant phase-cap saturation stress + (3) Plan-to-scalar certificate
+    rng = np.random.default_rng(777)
+    n = 30
+    wA = rng.dirichlet(np.ones(n) * 1.5)
+    wB = rng.dirichlet(np.ones(n) * 1.5)
+    D_dense = 0.25 + rng.uniform(-0.015, 0.015, size=(n, n))
+    np.fill_diagonal(D_dense, 0.24)
+
+    for p, k, delta in [(2, 0.8, 0.02), (3, 1.2, 0.02)]:
+        C = np.power(D_dense, p)
+        d_pruned, _ = RPW_Pruned(n, wA, wB, C=C, delta=delta, k=k, p=p)
+        d_bin, _, plan = RPW_Bin(n, wA, wB, C=C, delta=delta, k=k, p=p, return_plan=True)
+
+        assert abs(d_bin - d_pruned) <= k * delta + 1e-6, (
+            f"RPW_Bin vs RPW_Pruned mismatch on dense saturation (p={p}, k={k}): {d_bin} vs {d_pruned}"
+        )
+
+        # Verify coupling marginals and minimax objective certificate
+        s1_in = (2.0 * p * n) / (0.25 * delta)
+        tol_m = (1.0 / s1_in) + 1e-7
+        row_sum = np.zeros(n, dtype=np.float64)
+        col_sum = np.zeros(n, dtype=np.float64)
+        if plan["src_idx"].size > 0:
+            np.add.at(row_sum, plan["src_idx"], plan["mass"])
+            np.add.at(col_sum, plan["dst_idx"], plan["mass"])
+            plan_cost_p = float(np.sum(plan["mass"] * C[plan["src_idx"], plan["dst_idx"]]))
+            plan_wp = plan_cost_p ** (1.0 / p)
+        else:
+            plan_wp = 0.0
+
+        assert np.all(row_sum <= wB + tol_m), f"RPW_Bin plan exceeded target marginals (p={p})"
+        assert np.all(col_sum <= wA + tol_m), f"RPW_Bin plan exceeded source marginals (p={p})"
+        unmatched_pen = k * max(0.0, 1.0 - plan["total_mass"])
+        cert_obj = max(unmatched_pen, plan_wp)
+        assert cert_obj <= d_bin + k * delta + 1e-5, (
+            f"RPW_Bin plan objective {cert_obj} exceeded certified bound {d_bin + k * delta}"
+        )
+
+    print("[PASS] test_rpw_bin_tube_trapping_and_plan_certificate")
 
 
 if __name__ == "__main__":

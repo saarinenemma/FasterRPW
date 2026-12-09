@@ -104,6 +104,8 @@ def _normalize_solver_name(raw_name: str) -> str:
         return "RPW-LMR"
     if "pub" in low:
         return "RPW-ICML-Pub"
+    if "bin" in low:
+        return "RPW-Bin"
     if "prun" in low:
         return "RPW-Pruned"
     if "fixed" in low or "icml" in low:
@@ -334,6 +336,7 @@ def _plot_single_n_wallclock(
         "RPW-LMR": {"color": "#1f77b4", "marker": "o", "linestyle": "-"},
         "RPW-fixed": {"color": "#d95f02", "marker": "s", "linestyle": "--"},
         "RPW-Pruned": {"color": "#2ca02c", "marker": "^", "linestyle": "-."},
+        "RPW-Bin": {"color": "#0f766e", "marker": "v", "linestyle": "-"},
     }
 
     all_p_for_n = sorted({p for (nn, p, _) in summary.keys() if nn == n_val})
@@ -457,7 +460,7 @@ def build_wallclock_plots(
     available_solvers = {k[2] for k in summary.keys()}
     is_single_solver_trials = (available_solvers == {"RPW-fixed"}) and (len({r.trial for r in rows}) > 1)
 
-    target_solvers = [s for s in ["RPW-LMR", "RPW-fixed", "RPW-Pruned"] if s in available_solvers]
+    target_solvers = [s for s in ["RPW-LMR", "RPW-fixed", "RPW-Pruned", "RPW-Bin"] if s in available_solvers]
     if not target_solvers:
         target_solvers = sorted(available_solvers)
 

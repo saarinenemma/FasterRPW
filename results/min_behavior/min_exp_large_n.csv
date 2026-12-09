@@ -1,0 +1,9 @@
+suite,dataset,n,d,p,delta,k,trial,method,status,w_hat,wall_s,java_s,guesses,bigint_guesses,pruned_pct,gt_iters,ap_len,jvm_mb,rss_mb
+SuiteLargeN_Local,curve_1d_dint1,600,16,2,0.1,1.0,0,RPW_Pruned,OK,0.037813,0.2654,0.219,2,0,0.0,118,9192,49.31,0.0
+SuiteLargeN_Local,curve_1d_dint1,600,16,2,0.1,1.0,0,RPW_ICML_Fixed,OK,0.037813,0.299,0.226,2,0,0.0,118,9192,56.71,0.0
+SuiteLargeN_Local,curve_1d_dint1,1200,16,2,0.1,1.0,0,RPW_Pruned,OK,0.038169,1.7018,1.485,2,0,0.0,172,20419,153.93,0.0
+SuiteLargeN_Local,curve_1d_dint1,1200,16,2,0.1,1.0,0,RPW_ICML_Fixed,OK,0.038169,1.5265,1.35,2,0,0.0,172,20419,349.13,0.0
+SuiteLargeN_Local,surface_2d_dint2,600,16,2,0.1,1.0,0,RPW_Pruned,OK,0.030323,0.3311,0.247,2,0,0.0,231,2722,248.08,0.0
+SuiteLargeN_Local,surface_2d_dint2,600,16,2,0.1,1.0,0,RPW_ICML_Fixed,OK,0.030323,0.29,0.243,2,0,0.0,231,2722,297.08,0.0
+SuiteLargeN_Local,surface_2d_dint2,1200,16,2,0.1,1.0,0,RPW_Pruned,OK,0.031786,1.8303,1.633,2,0,0.0,300,8874,366.64,0.0
+SuiteLargeN_Local,surface_2d_dint2,1200,16,2,0.1,1.0,0,RPW_ICML_Fixed,OK,0.031786,1.8946,1.692,2,0,0.0,300,8874,409.56,0.0

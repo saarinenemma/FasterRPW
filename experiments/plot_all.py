@@ -43,6 +43,7 @@ PLOT_CSV_PATTERNS = {
     "plot_large_n_scaling.py": ["exp_large_n_*.csv"],
     "plot_k_sensitivity.py": ["exp_k_sensitivity_*.csv"],
     "plot_external_baselines.py": ["exp_external_baselines_*.csv"],
+    "plot_bin_scaling.py": ["exp_bin_scaling_*.csv"],
     "plot_transport_visuals.py": [],
 }
 

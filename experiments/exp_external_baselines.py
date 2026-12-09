@@ -53,6 +53,7 @@ from faster_rpw import solver as RPWMod
 from experiments._exp_utils import get_python_rss_mb, resolve_suite_names as _resolve_suites
 from experiments._solver_wrappers import (
     run_pruned_icml,
+    run_bin_icml,
     run_fixed_icml,
     run_lmr_baseline,
 )

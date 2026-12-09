@@ -1,0 +1,20 @@
+\begin{table}[htbp]
+\centering
+\caption{Dimension Scaling Behavior Across Ambient Dimension $d$}
+\label{tab:dimension_scaling}
+\begin{tabular}{llrrrllrrrr}
+\toprule
+Geometry & Regime & $n$ & $p$ & $d$ & Solver & Wall (s) & $\hat{w}$ & Rec. Err & Prune \% & CV \\
+\midrule
+uniform & clean & 180 & 2 & 2 & \texttt{RPW-LMR} & 0.0526 & 0.0442 & - & 0.0\% & 0.477 \\
+uniform & clean & 180 & 2 & 2 & \texttt{RPW-Pruned} & 0.0352 & 0.0408 & - & 0.0\% & 0.477 \\
+uniform & clean & 180 & 2 & 2 & \texttt{RPW-fixed} & 0.0467 & 0.0408 & - & 0.0\% & 0.477 \\
+uniform & clean & 180 & 2 & 16 & \texttt{RPW-LMR} & 0.0479 & 0.2144 & - & 0.0\% & 0.154 \\
+uniform & clean & 180 & 2 & 16 & \texttt{RPW-Pruned} & 0.1033 & 0.2132 & - & 0.0\% & 0.154 \\
+uniform & clean & 180 & 2 & 16 & \texttt{RPW-fixed} & 0.1094 & 0.2132 & - & 0.0\% & 0.154 \\
+uniform & clean & 180 & 2 & 64 & \texttt{RPW-LMR} & 0.0246 & 0.2792 & - & 0.0\% & 0.074 \\
+uniform & clean & 180 & 2 & 64 & \texttt{RPW-Pruned} & 0.0964 & 0.2782 & - & 0.0\% & 0.074 \\
+uniform & clean & 180 & 2 & 64 & \texttt{RPW-fixed} & 0.1347 & 0.2782 & - & 0.0\% & 0.074 \\
+\bottomrule
+\end{tabular}
+\end{table}

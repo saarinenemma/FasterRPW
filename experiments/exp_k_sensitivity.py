@@ -1,3 +1,4 @@
+import math
 """
 FILE: experiments/exp_k_sensitivity.py
 PURPOSE: Outlier-penalty parameter (k) phase-transition and fixed-k graceful-degradation
@@ -35,6 +36,7 @@ if os.path.dirname(__file__) not in sys.path:
     sys.path.insert(0, os.path.dirname(__file__))
 
 import faster_rpw
+from experiments._solver_wrappers import run_bin_icml, run_fixed_icml, run_pruned_icml
 from experiments._exp_utils import get_python_rss_mb, resolve_suite_names as _resolve_suites
 from faster_rpw.solver import RPW_ICML, RPW_Pruned, get_last_telemetry, solve_with_timeout
 
@@ -196,7 +198,7 @@ def main():
         "suite", "dataset", "n", "p", "delta", "eta_true", "k", "trial",
         "method", "status", "w_hat", "alpha_matched", "unmatched_frac",
         "outlier_precision", "outlier_recall", "outlier_f1",
-        "wall_s", "pruned_pct", "guesses", "bigint_guesses", "gt_iters", "py_rss_mb",
+        "wall_s", "pruned_pct", "guesses", "bigint_guesses", "gt_iters", "rss_mb",
     ]
 
     methods = [
@@ -227,7 +229,7 @@ def main():
 
                         wA = np.full(n, 1.0 / n, dtype=np.float64)
                         wB = np.full(n, 1.0 / n, dtype=np.float64)
-                        C = np.ascontiguousarray(cdist(A, B, metric="euclidean"), dtype=np.float64)
+                        C = np.ascontiguousarray((cdist(A, B, metric="euclidean") / math.sqrt(A.shape[1])) ** p, dtype=np.float64)
 
                         for k_val in k_list:
                             for method_name, solver_fn in methods:
@@ -280,7 +282,7 @@ def main():
                                     "guesses": tel["guesses"],
                                     "bigint_guesses": tel["bigint_guesses"],
                                     "gt_iters": tel["gt_iters"],
-                                    "py_rss_mb": f"{get_python_rss_mb():.1f}",
+                                    "rss_mb": f"{get_python_rss_mb():.1f}",
                                 }
                                 writer.writerow(row)
                                 f.flush()

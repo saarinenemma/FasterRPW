@@ -2,7 +2,11 @@
 ================================================================================
 FILE: src/faster_rpw/solver.py
 PURPOSE:
-  Python wrapper and reference baselines around the Java Mapping solver. Provides RPW_ICML (with optional cost pruning and optional transport plan extraction via return_plan=True), RPW_Pruned, RPW_LMR, centralized telemetry (get_last_telemetry), and cooperative timeout guards (solve_with_timeout).
+  Python wrapper and reference baselines around the Java Mapping solver. Provides
+  RPW_ICML (with optional lazy cost pruning and optional transport plan extraction
+  via return_plan=True), RPW_Pruned, RPW_Bin, RPW_LMR, centralized telemetry
+  (get_last_telemetry, get_pruning_telemetry), and cooperative timeout guards
+  (solve_with_timeout).
 
 INTERNAL DEPENDENCIES (Files this file imports/refers to):
   - src/faster_rpw/__init__.py
@@ -15,23 +19,22 @@ REFERENCED BY (Internal files that import/call/reference this file):
   - experiments/exp_p_scaling_limit.py
   - experiments/exp_dimension_scaling.py
   - experiments/exp_large_n_scaling.py
-- experiments/exp_external_baselines.py
+  - experiments/exp_external_baselines.py
   - experiments/plot_transport_visuals.py
   - experiments/runner.py
   - experiments/_template_experiment.py
+  - experiments/exp_bin_scaling.py
   - tests/test_and_audit.py
   - tests/test_rpw_stress_and_falsification.py
+  - tests/test_rpw_invariants.py
   - tests/_template_test.py
 
-  - experiments/exp_bin_scaling.py
-
-  - tests/test_rpw_invariants.py
-
 ENTRY POINT / MAIN API:
-  RPW_ICML(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, return_plan=False) -> (w_hat, elapsed_s) or (w_hat, elapsed_s, plan_dict);
-  RPW_Pruned(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, return_plan=False) -> (w_hat, elapsed_s) or (w_hat, elapsed_s, plan_dict);
-  RPW_Bin(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, enable_pruning=True, return_plan=False) -> (w_hat, elapsed_s) or (w_hat, elapsed_s, plan_dict);
+  RPW_ICML(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, return_plan=False, collect_telemetry=False)
+  RPW_Pruned(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, return_plan=False, collect_telemetry=False)
+  RPW_Bin(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, enable_pruning=True, return_plan=False, collect_telemetry=False)
   get_last_telemetry() -> dict with guesses, bigint_guesses, pruned_pct, gt_iters, ap_len;
+  get_pruning_telemetry(C, delta=0.001, k=1, p=2, guess=None) -> dict with exact pruned_count and pruned_pct;
   solve_with_timeout(fn, timeout_s, *args, **kwargs) -> executes solver with daemon timeout guard.
 ================================================================================
 """
@@ -62,6 +65,42 @@ LAST_TELEMETRY = {
 def get_last_telemetry():
     """Return a copy of solver telemetry recorded during the most recent RPW solve."""
     return dict(LAST_TELEMETRY)
+
+
+def get_pruning_telemetry(C, delta=0.001, k=1.0, p=2, guess=None):
+    """
+    On-demand helper (analogous to return_plan=True) that computes exact edge
+    pruning counts and percentages without adding O(n^2) scans to the solver hot path.
+    Uses the discrete unit-mass quantum 1/s1 = delta / (2pn) so cutoffs are
+    lossless for arbitrary non-uniform weights.
+    If guess is None, evaluates the global pruning cutoff s1 * ((1 + delta/4) / k)^p.
+    """
+    C_arr = np.asarray(C, dtype=np.float64)
+    if C_arr.ndim != 2 or C_arr.shape[0] != C_arr.shape[1]:
+        raise ValueError(f"Expected square cost matrix C, got shape {C_arr.shape}")
+    nz = C_arr.shape[0]
+    if nz == 0:
+        return {"pruned_count": 0, "total_edges": 0, "pruned_pct": 0.0, "max_allowed_cost": 0.0}
+
+    s1 = (2.0 * p * nz) / float(delta)
+    k_pow_p = float(k) ** int(p)
+    C_norm = (C_arr / k_pow_p) if k != 1.0 else C_arr
+    global_max_cost = float(s1) * math.pow(1.0 + float(delta) / 4.0, p)
+    if guess is None:
+        max_allowed = global_max_cost
+    else:
+        g = math.pow(float(guess) / float(k), p)
+        max_allowed = min(global_max_cost, float(s1) * g)
+
+    pruned_count = int(np.count_nonzero(C_norm > max_allowed))
+    total_edges = int(nz * nz)
+    pruned_pct = 100.0 * pruned_count / float(total_edges)
+    return {
+        "pruned_count": pruned_count,
+        "total_edges": total_edges,
+        "pruned_pct": round(pruned_pct, 2),
+        "max_allowed_cost": float(max_allowed),
+    }
 
 
 def solve_with_timeout(fn, timeout_s, *args, **kwargs):
@@ -175,6 +214,7 @@ def _solve_icml_core(
     p=2,
     enable_pruning=False,
     return_plan=False,
+    collect_telemetry=False,
 ):
     if k <= 0.0:
         raise ValueError(f"k must be > 0, got {k}")
@@ -197,8 +237,16 @@ def _solve_icml_core(
     C_norm = (C_arr / k_pow_p) if k != 1.0 else C_arr
     C_java = _to_java_2d_double(C_norm)
 
+    # For unpruned variants, compute global max edge cost once outside the guess loop
+    # so BigInteger switching is an O(1) check per guess without scanning C.
+    unpruned_max_edge = (
+        float(np.max(C_norm)) if (not enable_pruning and C_norm.size > 0) else 0.0
+    )
+
+    # Single discrete mass quantum is 1/s1; an edge with C_norm[a][b] > s1 * ((1 + delta/4)/k)^p
+    # cannot carry even 1 quantum of flow under any valid guess.
     global_max_cost = (
-        float(nz) * math.pow((1.0 + delta / 4.0) / float(k), p)
+        float(s1) * math.pow(1.0 + delta / 4.0, p)
         if enable_pruning
         else float("inf")
     )
@@ -220,29 +268,47 @@ def _solve_icml_core(
     best_pruned_pct = 0.0
 
     while guess <= min_val + delta / 4.0:
-        g = math.pow(guess / float(k), p)
+        g = math.pow(guess, p)
         s2 = (g * delta) / (2.0 * p)
         if s2 <= 0.0:
             raise OverflowError(
                 f"RPW_ICML underflow at p={p}, k={k}, delta={delta}, guess={guess:.3e}: s2={s2:.3e}"
             )
 
-        max_allowed = min(global_max_cost, float(nz) * g) if enable_pruning else float("inf")
+        if enable_pruning:
+            max_allowed = min(global_max_cost, float(s1) * g)
+            max_edge_bound = max_allowed
+        else:
+            max_allowed = float("inf")
+            max_edge_bound = unpruned_max_edge
 
         gtSolver = Mapping(
-            nz, X_array, Y_array, C_java, delta, float(s1), float(s2),
-            max_iters, True, p, float(max_allowed), True, bool(return_plan)
+            nz,
+            X_array,
+            Y_array,
+            C_java,
+            delta,
+            float(s1),
+            float(s2),
+            max_iters,
+            True,
+            p,
+            float(max_allowed),
+            float(max_edge_bound),
+            True,
+            bool(return_plan),
+            bool(collect_telemetry and enable_pruning),
         )
         java_time += gtSolver.getTimeTaken()
         guesses += 1
         if gtSolver.isUsedBigInt():
             bigint_guesses += 1
-        pruned_cnt = int(gtSolver.getPrunedCount())
+        pruned_cnt = int(gtSolver.getPrunedCount()) if (collect_telemetry and enable_pruning) else 0
         total_pruned += pruned_cnt
         total_gt_iters += int(gtSolver.getIterations())
         max_ap_len = max(max_ap_len, int(gtSolver.getAPLengths()))
 
-        cumFlow, cumCost = _extract_ap_curves(gtSolver, s1, s2, k_pow_p)
+        cumFlow, cumCost = _extract_ap_curves(gtSolver, s1, s2, 1.0)
 
         if cumFlow is None:
             guess += delta / 4.0
@@ -251,7 +317,7 @@ def _solve_icml_core(
         improved = False
         cand_step = -1
         cand_frac = 1.0
-        estimate = (k * max(0.0, 1.0 - cumFlow[-1])) ** p
+        estimate = (max(0.0, 1.0 - cumFlow[-1])) ** p
         if estimate >= cumCost[-1] - 1e-15:
             cand = 1.0 - float(cumFlow[-1])
             if min_val > cand:
@@ -260,7 +326,7 @@ def _solve_icml_core(
                 cand_step = int(len(cumFlow) - 1)
                 cand_frac = 1.0
         else:
-            d_cost = (k * (1.0 - cumFlow)) ** p - cumCost
+            d_cost = ((1.0 - cumFlow) ** p) - cumCost
             cross_indices = np.nonzero(d_cost <= 0)[0]
             if cross_indices.size > 0:
                 first_idx = int(cross_indices[0])
@@ -271,7 +337,7 @@ def _solve_icml_core(
                     x0, y0 = float(cumFlow[first_idx - 1]), float(cumCost[first_idx - 1])
                     x1, y1 = float(cumFlow[first_idx]), float(cumCost[first_idx])
 
-                alpha = find_intersection_point_p(x0, y0, x1, y1, p, k=k)
+                alpha = find_intersection_point_p(x0, y0, x1, y1, p, k=1.0)
                 res = 1.0 - alpha
                 if min_val > res:
                     min_val = res
@@ -285,11 +351,19 @@ def _solve_icml_core(
             best_step = cand_step
             best_frac = cand_frac
             best_guess = guess
-            best_pruned_pct = (100.0 * pruned_cnt / float(nz * nz)) if nz > 0 else 0.0
+            best_pruned_pct = (
+                (100.0 * pruned_cnt / float(nz * nz))
+                if (collect_telemetry and enable_pruning and nz > 0)
+                else 0.0
+            )
 
         guess += delta / 4.0
 
-    avg_pruned_pct = (100.0 * total_pruned / float(max(1, guesses) * nz * nz)) if (enable_pruning and nz > 0) else 0.0
+    avg_pruned_pct = (
+        (100.0 * total_pruned / float(max(1, guesses) * nz * nz))
+        if (collect_telemetry and enable_pruning and nz > 0)
+        else 0.0
+    )
     LAST_TELEMETRY.update({
         "guesses": guesses,
         "bigint_guesses": bigint_guesses,
@@ -298,8 +372,9 @@ def _solve_icml_core(
         "ap_len": max_ap_len,
     })
 
+    w_hat_out = float(k) * float(min_val)
     if not return_plan:
-        return min_val, java_time
+        return w_hat_out, java_time
 
     if best_solver is None or best_step < 0:
         best_flow_mat = np.zeros((nz, nz), dtype=np.float64)
@@ -317,34 +392,69 @@ def _solve_icml_core(
         X_array,
         Y_array,
         pruned_pct=best_pruned_pct if best_pruned_pct > 0 else avg_pruned_pct,
-        best_guess=best_guess,
+        best_guess=float(k) * float(best_guess),
     )
     plan["ap_history"] = ap_history
-    return min_val, java_time, plan
+    return w_hat_out, java_time, plan
 
 
-def RPW_ICML(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, return_plan=False):
+def RPW_ICML(
+    batch_size,
+    X_array,
+    Y_array,
+    C=None,
+    delta=0.001,
+    k=1,
+    p=2,
+    return_plan=False,
+    collect_telemetry=False,
+):
     """
-    Faithful RPW-fixed implementation of Section 4.2 of Lahn, Raghvendra, Saarinen,
-    & Shirzadian (ICML 2025) on the complete bipartite graph (no edge pruning/clamping),
-    using native 64-bit long fast-path and automatic BigInteger overflow fallback.
-    Pass return_plan=True to also receive the sparse optimal partial transport plan.
+    Faithful RPW-fixed implementation of Lahn, Raghvendra, Saarinen, & Shirzadian
+    (ICML 2025) on the complete bipartite graph (no edge pruning), using native
+    64-bit long fast-path and O(1)-checked automatic BigInteger overflow fallback.
     """
     return _solve_icml_core(
-        batch_size, X_array, Y_array, C=C, delta=delta, k=k, p=p,
-        enable_pruning=False, return_plan=return_plan
+        batch_size,
+        X_array,
+        Y_array,
+        C=C,
+        delta=delta,
+        k=k,
+        p=p,
+        enable_pruning=False,
+        return_plan=return_plan,
+        collect_telemetry=collect_telemetry,
     )
 
 
-def RPW_Pruned(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2, return_plan=False):
+def RPW_Pruned(
+    batch_size,
+    X_array,
+    Y_array,
+    C=None,
+    delta=0.001,
+    k=1,
+    p=2,
+    return_plan=False,
+    collect_telemetry=False,
+):
     """
-    Archived RPW-Pruned variant: removes globally infeasible edges (C > n*(1+delta/4)^p)
-    and per-guess infeasible edges (C > n*(g/k)^p) from the bipartite graph rather
-    than clamping costs. Pass return_plan=True to also receive the sparse transport plan.
+    Lossless dual-feasibility edge-pruned RPW solver: lazily evaluates unit-mass
+    edge cutoffs min(s1*((1+delta/4)/k)^p, s1*(guess/k)^p) on-the-fly during
+    Gabow-Tarjan graph exploration with zero upfront n x n pruning scans.
     """
     return _solve_icml_core(
-        batch_size, X_array, Y_array, C=C, delta=delta, k=k, p=p,
-        enable_pruning=True, return_plan=return_plan
+        batch_size,
+        X_array,
+        Y_array,
+        C=C,
+        delta=delta,
+        k=k,
+        p=p,
+        enable_pruning=True,
+        return_plan=return_plan,
+        collect_telemetry=collect_telemetry,
     )
 
 
@@ -392,11 +502,12 @@ def RPW_Bin(
     p=2,
     enable_pruning=True,
     return_plan=False,
+    collect_telemetry=False,
 ):
     """
     Tube-trapping bisection solver (RPW-Bin) reducing outer Gabow-Tarjan calls
     from O(1/delta) to O(log(1/delta)) using inner tolerance delta_in = delta / 2
-    and cumulative upper-bracket edge pruning.
+    and lazy cumulative upper-bracket unit-mass edge pruning.
     """
     if k <= 0.0:
         raise ValueError(f"k must be > 0, got {k}")
@@ -407,7 +518,8 @@ def RPW_Bin(
     Mapping = jpype.JClass("optimaltransport.Mapping")
     nz = batch_size
 
-    delta_in = 0.5 * float(delta)
+    delta_in = 0.25 * float(delta)
+    proj_slack = delta_in / (2.0 * p)
     s1 = (2.0 * p * nz) / delta_in
     if s1 > INT32_SAFE_MAX:
         raise OverflowError(
@@ -421,8 +533,12 @@ def RPW_Bin(
     C_norm = (C_arr / k_pow_p) if k != 1.0 else C_arr
     C_java = _to_java_2d_double(C_norm)
 
+    unpruned_max_edge = (
+        float(np.max(C_norm)) if (not enable_pruning and C_norm.size > 0) else 0.0
+    )
+
     global_max_cost = (
-        float(nz) * math.pow((1.0 + delta_in / 4.0) / float(k), p)
+        float(s1) * math.pow(1.0 + delta_in / 4.0, p)
         if enable_pruning
         else float("inf")
     )
@@ -444,57 +560,74 @@ def RPW_Bin(
     best_guess = 1.0
     best_pruned_pct = 0.0
 
-    while (high - low) > 0.5 * float(delta):
+    while (high - low) > float(delta):
         mid = 0.5 * (low + high)
-        g_mid = math.pow(mid / float(k), p)
+        g_mid = math.pow(mid, p)
         s2 = (g_mid * delta_in) / (2.0 * p)
         if s2 <= 0.0:
             low = mid
             continue
 
-        g_high = math.pow(high / float(k), p)
-        max_allowed = min(global_max_cost, float(nz) * g_high) if enable_pruning else float("inf")
+        if enable_pruning:
+            g_high = math.pow(high, p)
+            max_allowed = min(global_max_cost, float(s1) * g_high)
+            max_edge_bound = max_allowed
+        else:
+            max_allowed = float("inf")
+            max_edge_bound = unpruned_max_edge
 
         gtSolver = Mapping(
-            nz, X_array, Y_array, C_java, delta_in, float(s1), float(s2),
-            max_iters, True, p, float(max_allowed), True, bool(return_plan)
+            nz,
+            X_array,
+            Y_array,
+            C_java,
+            delta_in,
+            float(s1),
+            float(s2),
+            max_iters,
+            True,
+            p,
+            float(max_allowed),
+            float(max_edge_bound),
+            True,
+            bool(return_plan),
+            bool(collect_telemetry and enable_pruning),
         )
         java_time += gtSolver.getTimeTaken()
         guesses += 1
         if gtSolver.isUsedBigInt():
             bigint_guesses += 1
-        pruned_cnt = int(gtSolver.getPrunedCount())
+        pruned_cnt = int(gtSolver.getPrunedCount()) if (collect_telemetry and enable_pruning) else 0
         total_pruned += pruned_cnt
         total_gt_iters += int(gtSolver.getIterations())
         max_ap_len = max(max_ap_len, int(gtSolver.getAPLengths()))
 
         cand, cand_step, cand_frac, feasible = _eval_guess_curve(
-            gtSolver, s1, s2, k_pow_p, p, k
+            gtSolver, s1, s2, 1.0, p, 1.0
         )
 
-        if not feasible or cand is None:
-            low = mid
-            continue
-
-        eff_val = max(mid, cand)
-        if eff_val <= best_upper:
-            best_upper = eff_val
-            if return_plan:
-                best_solver = gtSolver
-                best_step = cand_step
-                best_frac = cand_frac
-                best_guess = mid
-                best_pruned_pct = (100.0 * pruned_cnt / float(nz * nz)) if nz > 0 else 0.0
-
-        if cand <= mid + 1e-12:
-            high = mid
+        if feasible and cand is not None and cand <= mid + delta_in + 1e-12:
+            cert_upper = min(high, float(cand) + proj_slack)
+            if cert_upper <= best_upper:
+                best_upper = cert_upper
+                if return_plan:
+                    best_solver = gtSolver
+                    best_step = cand_step
+                    best_frac = cand_frac
+                    best_guess = mid
+                    best_pruned_pct = (
+                        (100.0 * pruned_cnt / float(nz * nz))
+                        if (collect_telemetry and enable_pruning and nz > 0)
+                        else 0.0
+                    )
+            high = cert_upper
         else:
             low = mid
 
-    w_hat = float(min(best_upper, high))
+    w_hat = float(k) * float(high)
     avg_pruned_pct = (
         (100.0 * total_pruned / float(max(1, guesses) * nz * nz))
-        if (enable_pruning and nz > 0)
+        if (collect_telemetry and enable_pruning and nz > 0)
         else 0.0
     )
     LAST_TELEMETRY.update({
@@ -526,7 +659,7 @@ def RPW_Bin(
         X_array,
         Y_array,
         pruned_pct=best_pruned_pct if best_pruned_pct > 0 else avg_pruned_pct,
-        best_guess=best_guess,
+        best_guess=float(k) * float(best_guess),
     )
     plan["ap_history"] = ap_history
     return w_hat, java_time, plan
@@ -554,8 +687,21 @@ def RPW_LMR(batch_size, X_array, Y_array, C=None, delta=0.001, k=1, p=2):
 
     C_java = _to_java_2d_double(C_arr)
     gtSolver = Mapping(
-        nz, X_array, Y_array, C_java, new_delta, float(s1), float(1.0 / alphaa),
-        nz ** 2, False, p, float("inf"), False
+        nz,
+        X_array,
+        Y_array,
+        C_java,
+        new_delta,
+        float(s1),
+        float(1.0 / alphaa),
+        nz ** 2,
+        False,
+        p,
+        float("inf"),
+        float(max_c),
+        False,
+        False,
+        False,
     )
     APinfo = np.array(gtSolver.getAPinfo())
 

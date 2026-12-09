@@ -87,7 +87,7 @@ def exact_combinatorial_rpw(D, p, k=1.0):
 
         if total_cost <= rhs + 1e-18:
             best_eps = min(best_eps, eps)
-    return best_eps
+    return float(k) * best_eps
 
 
 def run_all_checks():
@@ -112,10 +112,10 @@ def run_all_checks():
             w_prn, _ = RPW_Pruned(n, X_arr, Y_arr, C_p, delta=delta, k=k, p=p)
             err = abs(w_fix - w_comb)
             diff = abs(w_fix - w_prn)
-            assert err <= delta + (1.0 / n) + 1e-4, (
+            assert err <= float(k) * (delta + (1.0 / n)) + 1e-4, (
                 f"FAIL at p={p}, k={k}: fix={w_fix:.5f}, comb={w_comb:.5f}, err={err:.5f}"
             )
-            assert diff <= (1.0 / n) + 1e-4, (
+            assert diff <= float(k) * (1.0 / n) + 1e-4, (
                 f"PRUNE DRIFT at p={p}, k={k}: fix={w_fix:.5f}, prn={w_prn:.5f}, diff={diff:.5f}"
             )
     print("PASS: All 15 adversarial (p, k) stress tests matched combinatorial oracle & pruning invariance.\n")
@@ -127,8 +127,11 @@ def run_all_checks():
     s1_4 = (2.0 * 4 * n) / delta
     s2_4 = (math.pow(0.25, 4) * delta) / (2.0 * 4)
 
-    m_long = Mapping(n, X_arr, Y_arr, C_java4, delta, s1_4, s2_4, max_iters, True, 4, float("inf"), False)
-    m_pruned = Mapping(n, X_arr, Y_arr, C_java4, delta, s1_4, s2_4, max_iters, True, 4, float(n) * math.pow(0.25, 4), True)
+    C_p4_max = float(np.max(C_p4))
+    m_long = Mapping(n, X_arr, Y_arr, C_java4, delta, s1_4, s2_4, max_iters, True, 4, float("inf"), C_p4_max, False, False, False)
+    s2_4_early = (math.pow(0.06, 4) * delta) / (2.0 * 4)
+    cutoff_4 = float(s1_4) * math.pow(0.06, 4)
+    m_pruned = Mapping(n, X_arr, Y_arr, C_java4, delta, s1_4, s2_4_early, max_iters, True, 4, cutoff_4, cutoff_4, True, False, True)
     assert not m_long.isUsedBigInt(), "Expected primitive long path on p=4"
     assert m_pruned.getPrunedCount() > 0, "Expected actual edges to be pruned!"
     print(
@@ -136,22 +139,64 @@ def run_all_checks():
         f"prunedEdges={m_pruned.getPrunedCount()}/{n*n} ({100*m_pruned.getPrunedCount()/(n*n):.1f}% pruned)."
     )
 
+    C_p32 = np.power(D_adv, 32)
+    C_p32_max = float(np.max(C_p32))
     m_p32 = Mapping(
         n, X_arr, Y_arr,
-        JArray(JArray(JDouble))(np.power(D_adv, 32).tolist()),
+        JArray(JArray(JDouble))(C_p32.tolist()),
         delta, (2.0 * 32 * n) / delta, (math.pow(0.25, 32) * delta) / (2.0 * 32),
-        int(math.ceil((8.0 * 32) / (delta ** 2))), True, 32, float("inf"), True
+        int(math.ceil((8.0 * 32) / (delta ** 2))), True, 32, float("inf"), C_p32_max, True, False, False
     )
     assert m_p32.isUsedBigInt(), "Expected automatic BigInteger fallback on p=32!"
     print(f"PASS: p=32 automatically triggered usedBigInt={m_p32.isUsedBigInt()}.\n")
 
-    print("=== CHECK 3: FALSIFICATION (VERIFYING BROKEN HARDWARE PATHS FAIL LOUDLY) ===")
+    print("=== CHECK 3: SKEWED ZIPF MEASURES, ZERO-MASS ATOMS & EQUIDISTANT SIMPLEX ===")
+    from scipy.optimize import linprog
+    from faster_rpw.solver import RPW_Bin
+    mu_z = np.zeros(n, dtype=np.float64)
+    nu_z = np.zeros(n, dtype=np.float64)
+    mu_z[:8] = 1.0 / np.arange(1, 9)
+    nu_z[-8:] = 1.0 / np.arange(1, 9)[::-1]
+    mu_z /= np.sum(mu_z)
+    nu_z /= np.sum(nu_z)
+    Xz = JArray(JDouble)(mu_z.tolist())
+    Yz = JArray(JDouble)(nu_z.tolist())
+    Cz = np.power(D_adv, 2)
+
+    A_ub = np.zeros((2 * n, n * n), dtype=np.float64)
+    for i in range(n):
+        A_ub[i, i * n : (i + 1) * n] = 1.0
+    for j in range(n):
+        A_ub[n + j, j :: n] = 1.0
+    b_ub = np.concatenate([nu_z, mu_z])
+    A_eq = np.ones((1, n * n), dtype=np.float64)
+    lo_lp, hi_lp = 0.0, 1.0
+    for _ in range(32):
+        mid_lp = 0.5 * (lo_lp + hi_lp)
+        res_lp = linprog(Cz.ravel(), A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=np.array([mid_lp]), bounds=(0.0, None), method="highs")
+        if res_lp.success and math.sqrt(max(0.0, res_lp.fun)) <= 0.7 * (1.0 - mid_lp):
+            lo_lp = mid_lp
+        else:
+            hi_lp = mid_lp
+    w_lp_exact = 0.7 * (1.0 - lo_lp)
+    for fn in (RPW_ICML, RPW_Pruned, RPW_Bin):
+        w_z, _ = fn(n, Xz, Yz, Cz, delta=0.05, k=0.7, p=2)
+        assert w_lp_exact - 0.7 * 0.05 - 1e-3 <= float(w_z) <= w_lp_exact + 0.7 * 0.05 + 1e-3
+
+    D_eq = np.full((n, n), 0.4, dtype=np.float64)
+    np.fill_diagonal(D_eq, 0.0)
+    w_eq_f, _ = RPW_ICML(n, X_arr, Y_arr, D_eq ** 2, delta=0.05, k=0.8, p=2)
+    w_eq_p, _ = RPW_Pruned(n, X_arr, Y_arr, D_eq ** 2, delta=0.05, k=0.8, p=2)
+    assert abs(float(w_eq_f) - float(w_eq_p)) <= 1e-12
+    print("PASS: Skewed Zipf/zero-mass LP check & equidistant simplex passed.\n")
+
+    print("=== CHECK 4: FALSIFICATION (VERIFYING BROKEN HARDWARE PATHS FAIL LOUDLY) ===")
     try:
         m_broken = Mapping(
             n, X_arr, Y_arr,
-            JArray(JArray(JDouble))(np.power(D_adv, 32).tolist()),
+            JArray(JArray(JDouble))(C_p32.tolist()),
             delta, (2.0 * 32 * n) / delta, (math.pow(0.25, 32) * delta) / (2.0 * 32),
-            int(math.ceil((8.0 * 32) / (delta ** 2))), True, 32, float("inf"), False
+            int(math.ceil((8.0 * 32) / (delta ** 2))), True, 32, float("inf"), 1.0, False, False, False
         )
         assert abs(m_broken.getTotalPushedFlow() - 0.80) > 0.15
         print(

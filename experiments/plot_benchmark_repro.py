@@ -55,7 +55,9 @@ plt.rcParams.update({
 })
 
 METHOD_STYLE = {
-    "RPW_ICML_Fixed":       {"label": "ICML 2025 (64-bit Fixed)", "color": "#1b6ca8", "marker": "o", "ls": "-"},
+    "RPW_Pruned":           {"label": "RPW-Pruned (Ours)",        "color": "#1b9e77", "marker": "^", "ls": "-"},
+    "RPW_Bin":              {"label": "RPW-Bin (Ours)",           "color": "#0f766e", "marker": "v", "ls": "-"},
+    "RPW_ICML_Fixed":       {"label": "ICML 2025 (64-bit Fixed)", "color": "#1b6ca8", "marker": "o", "ls": "--"},
     "RPW_ICML_PubRepo":     {"label": "ICML 2025 (Pub Snapshot)", "color": "#7f8c8d", "marker": "s", "ls": "--"},
     "RPW_LMR":              {"label": "RPW-LMR (Raghvendra '24)", "color": "#d9534f", "marker": "^", "ls": "-"},
     "Approx_FixedAlpha_PW": {"label": "Fixed-α Partial PW",       "color": "#e67e22", "marker": "d", "ls": ":"},
@@ -137,7 +139,7 @@ def build_tables(df, out_dir):
             lmr_ok = np_grp[(np_grp["method"] == "RPW_LMR") & (np_grp["status"] == "OK")]
             lmr_mean_t = pd.to_numeric(lmr_ok["wall_s"], errors="coerce").mean() if not lmr_ok.empty else np.nan
 
-            for method in ["RPW_ICML_Fixed", "RPW_ICML_PubRepo", "RPW_LMR", "Approx_FixedAlpha_PW"]:
+            for method in ["RPW_Pruned", "RPW_Bin", "RPW_ICML_Fixed", "RPW_ICML_PubRepo", "RPW_LMR", "Approx_FixedAlpha_PW"]:
                 grp = np_grp[np_grp["method"] == method]
                 if grp.empty:
                     continue
@@ -228,7 +230,7 @@ def plot_suite_b(df, out_dir):
     if len(n_values) == 1:
         axes = np.array([[axes[0]], [axes[1]]])
 
-    methods_to_plot = ["RPW_ICML_Fixed", "RPW_LMR", "RPW_ICML_PubRepo"]
+    methods_to_plot = ["RPW_Pruned", "RPW_Bin", "RPW_ICML_Fixed", "RPW_LMR", "RPW_ICML_PubRepo"]
 
     for col, n_val in enumerate(n_values):
         ax_t = axes[0, col]
@@ -304,7 +306,7 @@ def plot_suite_c(df, out_dir):
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.2))
 
-    for method in ["RPW_ICML_Fixed", "RPW_LMR"]:
+    for method in ["RPW_Pruned", "RPW_Bin", "RPW_ICML_Fixed", "RPW_LMR"]:
         st = METHOD_STYLE[method]
         m_df = sub_c[sub_c["method"] == method]
         if m_df.empty:

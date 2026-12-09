@@ -1,0 +1,9 @@
+suite,dataset,n,d,p,delta,k,trial,method,status,w_hat,wall_s,java_s,guesses,bigint_guesses,pruned_pct,gt_iters,ap_len,jvm_mb,rss_mb
+SuiteP3_FixedVsPruned,uniform,200,2,2,0.1,1.0,0,RPW_Pruned,OK,0.053283,0.0515,0.032,3,0,0.0,261,1958,5.75,0.0
+SuiteP3_FixedVsPruned,uniform,200,2,2,0.1,1.0,0,RPW_ICML_Fixed,OK,0.053283,0.0823,0.037,3,0,0.0,261,1958,6.19,0.0
+SuiteP3_FixedVsPruned,uniform,200,2,6,0.1,1.0,0,RPW_Pruned,OK,0.065818,0.0338,0.014,3,0,0.0,237,1763,6.6,0.0
+SuiteP3_FixedVsPruned,uniform,200,2,6,0.1,1.0,0,RPW_ICML_Fixed,OK,0.065811,0.0813,0.035,3,0,0.0,254,2145,6.29,0.0
+SuiteP3_FixedVsPruned,uniform,200,2,12,0.1,1.0,0,RPW_Pruned,OK,0.07284,0.0269,0.009,3,0,0.0,155,1253,5.78,0.0
+SuiteP3_FixedVsPruned,uniform,200,2,12,0.1,1.0,0,RPW_ICML_Fixed,OK,0.072825,0.6624,0.647,3,0,0.0,9691,1324,44.68,0.0
+SuiteP3_FixedVsPruned,uniform,200,2,16,0.1,1.0,0,RPW_Pruned,OK,0.075,0.0556,0.023,3,0,0.0,143,1169,3.76,0.0
+SuiteP3_FixedVsPruned,uniform,200,2,16,0.1,1.0,0,RPW_ICML_Fixed,OK,0.075481,2.5676,2.524,4,0,0.0,38412,387,51.67,0.0

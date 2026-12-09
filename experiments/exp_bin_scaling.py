@@ -90,7 +90,7 @@ SUITES = {
 }
 
 CSV_FIELDNAMES = [
-    "suite", "dataset", "n", "d", "p", "delta", "trial",
+    "suite", "dataset", "n", "d", "p", "delta", "k", "trial",
     "method", "status", "w_hat", "wall_s", "java_s",
     "guesses", "bigint_guesses", "pruned_pct", "gt_iters", "ap_len", "jvm_mb", "rss_mb",
 ]
@@ -183,7 +183,7 @@ def run_suite(suite_name, args, MappingCls, JavaRuntimeCls):
                                     "n": n,
                                     "d": d,
                                     "p": p,
-                                    "delta": delta,
+                                    "delta": delta, "k": 1.0,
                                     "trial": trial,
                                     "method": res["method"],
                                     "status": res["status"],

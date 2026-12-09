@@ -107,7 +107,7 @@ def _audit_oracle_csv(csv_path):
         assert len(exact_rows) >= 1, f"Missing Exact_RPW_LP for n={n}, p={p}"
         exact_w = float(exact_rows.iloc[0]["w_hat"])
 
-        for method in ["RPW_ICML_PubRepo", "RPW_ICML_Fixed", "RPW_Pruned"]:
+        for method in ["RPW_ICML_PubRepo", "RPW_ICML_Fixed", "RPW_Pruned", "RPW_Bin"]:
             m_rows = grp[grp["method"] == method]
             if len(m_rows) == 0:
                 continue
