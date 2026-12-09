@@ -152,6 +152,46 @@ def collect_assets():
                 })
     return copied
 
+# Preserve/refresh prelim_paper theorem & proof blocks in repoData.json
+import glob, re
+from pathlib import Path
+
+_MACRO_MAP = {
+    r"\rpw": r"\Pi_{p,k}", r"\rpwn": r"\widetilde{\Pi}_{p,1}", r"\srpw": r"\mathrm{SRPW}_{p,k}",
+    r"\RFixed": r"\mathrm{RPW\text{-}Fixed}", r"\RPruned": r"\mathrm{RPW\text{-}Pruned}",
+    r"\RBin": r"\mathrm{RPW\text{-}Bin}", r"\wass": r"W_p", r"\pwass": r"W_{p,\alpha}",
+    r"\dist": r"d", r"\ndist": r"\tilde{d}", r"\hatc": r"\hat{c}", r"\hats": r"\hat{\sigma}",
+    r"\hatw": r"\hat{w}", r"\wmin": r"w_{\min}", r"\eps": r"\varepsilon",
+    r"\sphere": r"\mathbb{S}^{d-1}", r"\radon": r"\mathcal{R}_\theta",
+    r"\R": r"\mathbb{R}", r"\N": r"\mathbb{N}", r"\Z": r"\mathbb{Z}", r"\E": r"\mathbb{E}", r"\Prb": r"\mathbb{P}",
+}
+
+def _sanitize_katex(tex: str) -> str:
+    for k, v in sorted(_MACRO_MAP.items(), key=lambda x: -len(x[0])):
+        tex = re.sub(re.escape(k) + r"(?![a-zA-Z])", lambda _: v, tex)
+    tex = re.sub(r"\\cref\{([^}]+)\}", r"[\1]", tex)
+    return re.sub(r"\\eqref\{([^}]+)\}", r"(\1)", tex).strip()
+
+def collect_prelim_proofs() -> dict:
+    out = {}
+    pat = re.compile(
+        r"\\begin\{(theorem|lemma|proposition|corollary|definition|remark)\}(?:\[([^\]]*)\])?"
+        r"\s*\\label\{([^}]+)\}(.*?)\\end\{\1\}"
+        r"(?:\s*\\begin\{proof\}(?:\[([^\]]*)\])?(.*?)\\end\{proof\})?",
+        re.DOTALL,
+    )
+    for p in sorted(glob.glob("prelim_paper/sections/*.tex")):
+        txt = Path(p).read_text(encoding="utf-8")
+        for m in pat.finditer(txt):
+            kind, title, label, stmt, _, body = m.groups()
+            out[label] = {
+                "kind": kind.capitalize(),
+                "title": title or "",
+                "sourceFile": p.replace("\\", "/"),
+                "statement": _sanitize_katex(stmt),
+                "proof": _sanitize_katex(body) if body else "",
+            }
+    return out
 
 def main():
     modules, sources = collect_codebase()

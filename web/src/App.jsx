@@ -851,41 +851,127 @@ export default function App() {
                   </pre>
                 </div>
 
-                {selectedAlgo.proofTex && (
-                  <div className="rounded-lg bg-indigo-50/50 border border-indigo-100 p-4 space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-indigo-800">
-                      Proof / Theoretical Note —{' '}
-                      <EditableText
-                        isAdmin={isAdmin}
-                        value={selectedAlgo.proofTitle}
-                        onChange={(val) =>
-                          updateAlgorithm(selectedAlgo.id, 'proofTitle', val)
-                        }
-                        inputClassName="text-xs font-semibold mt-1"
-                      />
-                    </h3>
-                    <MathBlock tex={selectedAlgo.proofTex} />
-                    {isAdmin && (
-                      <EditableText
-                        isAdmin={isAdmin}
-                        value={selectedAlgo.proofTex}
-                        onChange={(val) => updateAlgorithm(selectedAlgo.id, 'proofTex', val)}
-                        inputClassName="text-xs font-mono"
-                      />
-                    )}
-                    <div className="text-sm text-slate-700 leading-relaxed">
-                      <EditableText
-                        isAdmin={isAdmin}
-                        multiline
-                        value={selectedAlgo.proofNotes}
-                        onChange={(val) =>
-                          updateAlgorithm(selectedAlgo.id, 'proofNotes', val)
-                        }
-                        inputClassName="text-sm"
-                      />
+                {(() => {
+                  const proofList =
+                    selectedAlgo.proofs && selectedAlgo.proofs.length > 0
+                      ? selectedAlgo.proofs
+                      : selectedAlgo.proofTex
+                      ? [
+                          {
+                            id: 'legacy-proof',
+                            role: 'Theoretical Guarantee',
+                            title: selectedAlgo.proofTitle || 'Proof / Theoretical Note',
+                            statementTex: selectedAlgo.proofTex,
+                            explanation: selectedAlgo.proofNotes || '',
+                          },
+                        ]
+                      : [];
+
+                  if (proofList.length === 0) return null;
+
+                  const updateProofItem = (idx, field, val) => {
+                    if (!selectedAlgo.proofs) {
+                      if (field === 'title') updateAlgorithm(selectedAlgo.id, 'proofTitle', val);
+                      if (field === 'statementTex') updateAlgorithm(selectedAlgo.id, 'proofTex', val);
+                      if (field === 'explanation') updateAlgorithm(selectedAlgo.id, 'proofNotes', val);
+                      return;
+                    }
+                    const next = selectedAlgo.proofs.map((p, i) =>
+                      i === idx ? { ...p, [field]: val } : p
+                    );
+                    updateAlgorithm(selectedAlgo.id, 'proofs', next);
+                  };
+
+                  return (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-indigo-800">
+                          Theoretical Guarantees &amp; Proofs ({proofList.length})
+                        </h3>
+                        {isAdmin && selectedAlgo.proofs && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateAlgorithm(selectedAlgo.id, 'proofs', [
+                                ...selectedAlgo.proofs,
+                                {
+                                  id: `proof-${Date.now()}`,
+                                  role: 'Lemma',
+                                  title: 'New Theorem / Lemma',
+                                  prelimLabel: '',
+                                  statementTex: '',
+                                  explanation: '',
+                                },
+                              ])
+                            }
+                            className="px-2.5 py-1 rounded-md bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 cursor-pointer"
+                          >
+                            + Add Proof
+                          </button>
+                        )}
+                      </div>
+
+                      {proofList.map((pf, idx) => {
+                        const synced = pf.prelimLabel
+                          ? repoData.prelimProofs?.[pf.prelimLabel]
+                          : null;
+                        return (
+                          <div
+                            key={pf.id || idx}
+                            className="rounded-lg bg-indigo-50/50 border border-indigo-100 p-4 space-y-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex-1 min-w-[200px] font-semibold text-xs text-indigo-900">
+                                <EditableText
+                                  isAdmin={isAdmin}
+                                  value={pf.title}
+                                  onChange={(val) => updateProofItem(idx, 'title', val)}
+                                  inputClassName="text-xs font-semibold"
+                                />
+                              </div>
+                              {pf.role && (
+                                <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                  {pf.role}
+                                </span>
+                              )}
+                            </div>
+
+                            {pf.statementTex && <MathBlock tex={pf.statementTex} />}
+                            {isAdmin && (
+                              <EditableText
+                                isAdmin={isAdmin}
+                                value={pf.statementTex}
+                                onChange={(val) => updateProofItem(idx, 'statementTex', val)}
+                                inputClassName="text-xs font-mono"
+                              />
+                            )}
+
+                            <div className="text-sm text-slate-700 leading-relaxed">
+                              <EditableText
+                                isAdmin={isAdmin}
+                                multiline
+                                value={pf.explanation}
+                                onChange={(val) => updateProofItem(idx, 'explanation', val)}
+                                inputClassName="text-sm"
+                              />
+                            </div>
+
+                            {synced?.proof && (
+                              <details className="pt-1 border-t border-indigo-100/80 text-xs">
+                                <summary className="cursor-pointer font-medium text-indigo-700 hover:text-indigo-900 select-none">
+                                  View Full Proof from {synced.sourceFile} ({pf.prelimLabel})
+                                </summary>
+                                <div className="mt-2 p-3 rounded bg-white border border-indigo-100 text-slate-700 leading-relaxed space-y-2">
+                                  <RichMathText text={synced.proof} />
+                                </div>
+                              </details>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {selectedAlgo.relatedExperiments.length > 0 && (
                   <div>
